@@ -34,3 +34,12 @@ time <utc-rfc3339>
 
 <optional message>
 ```
+
+## Operation Rules
+
+- Slugs are stored as UTF-8 with Unicode NFC normalization and lowercased.
+- Leading, trailing, and duplicate slashes are removed. Spaces and consecutive underscores are merged into a single `_`.
+- Empty slugs, `.`, `..`, control characters (including newlines), and paths starting with `@` are not allowed.
+- `edit`, `rename`, `delete`, and `restore` must pass the expected `parent` revision hash. If it does not match the latest revision, the operation fails with a conflict error.
+- `restore` uses the page's last slug by default, or a new slug if given. If the target slug is already in use by an active page, it fails with a slug-exists error.
+- An `edit` with the same text hash (or a `rename` to the same slug) does not create a new revision and returns a no-change error.
