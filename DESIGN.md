@@ -43,3 +43,20 @@ time <utc-rfc3339>
 - `edit`, `rename`, `delete`, and `restore` must pass the expected `parent` revision hash. If it does not match the latest revision, the operation fails with a conflict error.
 - `restore` uses the page's last slug by default, or a new slug if given. If the target slug is already in use by an active page, it fails with a slug-exists error.
 - An `edit` with the same text hash (or a `rename` to the same slug) does not create a new revision and returns a no-change error.
+
+## Database Tables
+
+`wiki.db` splits tables into source tables and derived tables. Source tables keep the original data. Derived tables are for fast lookup and can be rebuilt from `revisions`.
+
+### Source Tables
+
+- `texts`: `hash` (PK), `body`, `size`
+- `revisions`: `seq` (INTEGER PK, auto-increment order for rebuild), `rev_hash` (UNIQUE), `page_id`, `parent_hash`, `op`, `slug`, `text_hash`, `author`, `created_at`, `message` (UNIQUE on `page_id, parent_hash`)
+- `blobs`: `hash` (PK), `mime_type`, `size`, `filename`, `author`, `created_at`
+
+### Derived Tables
+
+- `pages`: `page_id` (PK), `slug` (UNIQUE where `deleted = 0`), `head_rev`, `text_hash`, `deleted`, `updated_at`
+- `redirects`: `old_slug` (PK), `page_id`
+
+Search indexing is left out of the core schema for now and will be added later as a derived layer.
