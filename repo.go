@@ -10,7 +10,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-var ErrRepoExists = errors.New("wikied: repository already exists")
+var ErrRepoExists = errors.New("repository already exists")
 
 type Repo struct {
 	db *sql.DB

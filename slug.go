@@ -10,7 +10,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-var ErrInvalidSlug = errors.New("wikied: invalid slug")
+var ErrInvalidSlug = errors.New("invalid slug")
 
 // NormalizeSlug normalizes raw into a canonical page slug.
 // It applies Unicode NFC normalization, lowercases the path, trims extra

@@ -8,8 +8,8 @@ import (
 )
 
 var (
-	ErrPageExists   = errors.New("wikied: page already exists")
-	ErrPageNotFound = errors.New("wikied: page not found")
+	ErrPageExists   = errors.New("page already exists")
+	ErrPageNotFound = errors.New("page not found")
 )
 
 type Page struct {

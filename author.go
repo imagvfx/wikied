@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-var ErrInvalidAuthor = errors.New("wikied: invalid author")
+var ErrInvalidAuthor = errors.New("invalid author")
 
 // validateAuthor checks that author is valid UTF-8, non-empty, has no
 // leading or trailing whitespace, and contains no control characters.
