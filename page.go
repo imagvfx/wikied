@@ -8,8 +8,8 @@ import (
 )
 
 var (
-	ErrSlugExists = errors.New("wikied: slug already exists")
-	ErrNotFound   = errors.New("wikied: not found")
+	ErrPageExists   = errors.New("wikied: page already exists")
+	ErrPageNotFound = errors.New("wikied: page not found")
 )
 
 type Page struct {
@@ -22,7 +22,7 @@ type Page struct {
 }
 
 // Create creates a new page at slug with the given body and metadata.
-// It returns ErrInvalidSlug, ErrInvalidAuthor, or ErrSlugExists on invalid
+// It returns ErrInvalidSlug, ErrInvalidAuthor, or ErrPageExists on invalid
 // input or slug conflict.
 func (r *Repo) Create(slug, body, author, message string) (Revision, error) {
 	slug, err := NormalizeSlug(slug)
@@ -53,7 +53,7 @@ func (r *Repo) Create(slug, body, author, message string) (Revision, error) {
 	var exists int
 	err = tx.QueryRow(`SELECT 1 FROM pages WHERE slug = ? AND deleted = 0`, slug).Scan(&exists)
 	if err == nil {
-		return Revision{}, ErrSlugExists
+		return Revision{}, ErrPageExists
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Revision{}, err
@@ -91,8 +91,8 @@ func (r *Repo) Create(slug, body, author, message string) (Revision, error) {
 }
 
 // Get returns the current page at slug.
-// It returns ErrInvalidSlug or ErrNotFound if the slug is invalid or does not
-// exist.
+// It returns ErrInvalidSlug or ErrPageNotFound if the slug is invalid or does
+// not exist.
 func (r *Repo) Get(slug string) (Page, error) {
 	slug, err := NormalizeSlug(slug)
 	if err != nil {
@@ -108,7 +108,7 @@ func (r *Repo) Get(slug string) (Page, error) {
 		slug,
 	).Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &p.Body, &ts)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Page{}, ErrNotFound
+		return Page{}, ErrPageNotFound
 	}
 	if err != nil {
 		return Page{}, err

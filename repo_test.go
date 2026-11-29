@@ -39,8 +39,8 @@ func TestInitAndOpen(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 	_, err = Init(dir)
-	if !errors.Is(err, ErrAlreadyExists) {
-		t.Fatalf("second Init: got %v, want ErrAlreadyExists", err)
+	if !errors.Is(err, ErrRepoExists) {
+		t.Fatalf("second Init: got %v, want ErrRepoExists", err)
 	}
 	r2, err := Open(dir)
 	if err != nil {

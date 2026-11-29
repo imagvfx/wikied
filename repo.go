@@ -10,7 +10,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-var ErrAlreadyExists = errors.New("wikied: repository already exists")
+var ErrRepoExists = errors.New("wikied: repository already exists")
 
 type Repo struct {
 	db *sql.DB
@@ -18,12 +18,12 @@ type Repo struct {
 
 // Init creates a new .wikied repository under dir and opens it.
 // It creates the directory layout and initializes the database tables.
-// It returns ErrAlreadyExists if .wikied already exists under dir.
+// It returns ErrRepoExists if .wikied already exists under dir.
 func Init(dir string) (r *Repo, err error) {
 	root := filepath.Join(dir, ".wikied")
 	err = os.Mkdir(root, 0755)
 	if errors.Is(err, os.ErrExist) {
-		return nil, ErrAlreadyExists
+		return nil, ErrRepoExists
 	}
 	if err != nil {
 		return nil, err
