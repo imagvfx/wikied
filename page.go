@@ -21,10 +21,10 @@ type Page struct {
 	UpdatedAt time.Time
 }
 
-// Create creates a new page at slug with the given body and metadata.
+// Create creates a new page at slug with the given body and author.
 // It returns ErrInvalidSlug, ErrInvalidAuthor, or ErrPageExists on invalid
 // input or slug conflict.
-func (r *Repo) Create(slug, body, author, message string) (Revision, error) {
+func (r *Repo) Create(slug, body, author string) (Revision, error) {
 	slug, err := NormalizeSlug(slug)
 	if err != nil {
 		return Revision{}, err
@@ -42,7 +42,6 @@ func (r *Repo) Create(slug, body, author, message string) (Revision, error) {
 		TextHash: hashBytes([]byte(body)),
 		Author:   author,
 		Time:     now,
-		Message:  message,
 	}
 	rev.RevHash = rev.Hash()
 	tx, err := r.db.Begin()
@@ -66,8 +65,8 @@ func (r *Repo) Create(slug, body, author, message string) (Revision, error) {
 		return Revision{}, err
 	}
 	_, err = tx.Exec(
-		`INSERT INTO revisions (rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at, message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		rev.RevHash, rev.PageID, rev.ParentHash, rev.Op, rev.Slug, rev.TextHash, rev.Author, ts, rev.Message,
+		`INSERT INTO revisions (rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		rev.RevHash, rev.PageID, rev.ParentHash, rev.Op, rev.Slug, rev.TextHash, rev.Author, ts,
 	)
 	if err != nil {
 		return Revision{}, err

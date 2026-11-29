@@ -94,7 +94,6 @@ CREATE TABLE revisions (
 	text_hash   TEXT NOT NULL,
 	author      TEXT NOT NULL,
 	created_at  TEXT NOT NULL,
-	message     TEXT NOT NULL,
 	UNIQUE(page_id, parent_hash)
 );
 

@@ -16,7 +16,6 @@ type Revision struct {
 	TextHash   string
 	Author     string
 	Time       time.Time
-	Message    string
 }
 
 // hashBytes returns the algorithm-prefixed SHA-256 hash of data.
@@ -28,7 +27,7 @@ func hashBytes(data []byte) string {
 // format returns the fixed plain-text representation of r used for hashing.
 func (r Revision) format() string {
 	return fmt.Sprintf(
-		"page %s\nparent %s\nop %s\nslug %s\ntext %s\nauthor %s\ntime %s\n\n%s",
+		"page %s\nparent %s\nop %s\nslug %s\ntext %s\nauthor %s\ntime %s\n",
 		r.PageID,
 		r.ParentHash,
 		r.Op,
@@ -36,7 +35,6 @@ func (r Revision) format() string {
 		r.TextHash,
 		r.Author,
 		r.Time.UTC().Format(time.RFC3339),
-		r.Message,
 	)
 }
 

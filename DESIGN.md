@@ -28,9 +28,9 @@
 ## Revision Format
 
 Each revision hash is computed from a fixed plain-text format: 7 header
-lines in a fixed order, a blank line, and an optional message body. All
-header keys are always present. Only two header values can be empty:
-`parent` on `create`, and `text` on `delete`.
+lines in a fixed order, each ending with a newline. All header keys are
+always present. Only two header values can be empty: `parent` on `create`,
+and `text` on `delete`.
 
 ```text
 page <uuid>
@@ -40,8 +40,6 @@ slug <path>
 text <text_hash>
 author <name>
 time <utc-rfc3339>
-
-<optional message>
 ```
 
 ## Operation Rules
@@ -71,7 +69,7 @@ rebuilt from `revisions`.
 - `texts`: `hash` (PK), `body`, `size`
 - `revisions`: `seq` (INTEGER PK, auto-increment order for rebuild),
   `rev_hash` (UNIQUE), `page_id`, `parent_hash`, `op`, `slug`, `text_hash`,
-  `author`, `created_at`, `message` (UNIQUE on `page_id, parent_hash`)
+  `author`, `created_at` (UNIQUE on `page_id, parent_hash`)
 - `blobs`: `hash` (PK), `mime_type`, `size`, `filename`, `author`,
   `created_at`
 
