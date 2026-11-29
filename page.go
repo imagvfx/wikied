@@ -7,7 +7,19 @@ import (
 	"uuid"
 )
 
-var ErrSlugExists = errors.New("wikied: slug already exists")
+var (
+	ErrSlugExists = errors.New("wikied: slug already exists")
+	ErrNotFound   = errors.New("wikied: not found")
+)
+
+type Page struct {
+	PageID    string
+	Slug      string
+	HeadRev   string
+	TextHash  string
+	Body      string
+	UpdatedAt time.Time
+}
 
 // Create creates a new page at slug with the given body and metadata.
 // It returns ErrInvalidSlug, ErrInvalidAuthor, or ErrSlugExists on invalid
@@ -76,4 +88,34 @@ func (r *Repo) Create(slug, body, author, message string) (Revision, error) {
 		return Revision{}, err
 	}
 	return rev, nil
+}
+
+// Get returns the current page at slug.
+// It returns ErrInvalidSlug or ErrNotFound if the slug is invalid or does not
+// exist.
+func (r *Repo) Get(slug string) (Page, error) {
+	slug, err := NormalizeSlug(slug)
+	if err != nil {
+		return Page{}, err
+	}
+	var p Page
+	var ts string
+	err = r.db.QueryRow(
+		`SELECT p.page_id, p.slug, p.head_rev, p.text_hash, t.body, p.updated_at
+		 FROM pages p
+		 JOIN texts t ON t.hash = p.text_hash
+		 WHERE p.slug = ? AND p.deleted = 0`,
+		slug,
+	).Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &p.Body, &ts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Page{}, ErrNotFound
+	}
+	if err != nil {
+		return Page{}, err
+	}
+	p.UpdatedAt, err = time.Parse(time.RFC3339, ts)
+	if err != nil {
+		return Page{}, err
+	}
+	return p, nil
 }
