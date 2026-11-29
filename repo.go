@@ -39,7 +39,15 @@ func Init(dir string) (r *Repo, err error) {
 			return nil, err
 		}
 	}
-	return Open(dir)
+	r, err = Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	_, err = r.db.Exec(schemaSQL)
+	if err != nil {
+		return nil, errors.Join(err, r.Close())
+	}
+	return r, nil
 }
 
 func Open(dir string) (*Repo, error) {
@@ -62,3 +70,52 @@ func Open(dir string) (*Repo, error) {
 func (r *Repo) Close() error {
 	return r.db.Close()
 }
+
+const schemaSQL = `
+CREATE TABLE texts (
+	hash TEXT PRIMARY KEY,
+	body TEXT NOT NULL,
+	size INTEGER NOT NULL
+);
+
+CREATE TABLE revisions (
+	seq         INTEGER PRIMARY KEY,
+	rev_hash    TEXT NOT NULL UNIQUE,
+	page_id     TEXT NOT NULL,
+	parent_hash TEXT NOT NULL,
+	op          TEXT NOT NULL,
+	slug        TEXT NOT NULL,
+	text_hash   TEXT NOT NULL,
+	author      TEXT NOT NULL,
+	created_at  TEXT NOT NULL,
+	message     TEXT NOT NULL,
+	UNIQUE(page_id, parent_hash)
+);
+
+CREATE INDEX idx_revisions_page ON revisions(page_id, seq);
+
+CREATE TABLE blobs (
+	hash       TEXT PRIMARY KEY,
+	mime_type  TEXT NOT NULL,
+	size       INTEGER NOT NULL,
+	filename   TEXT NOT NULL,
+	author     TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE pages (
+	page_id    TEXT PRIMARY KEY,
+	slug       TEXT NOT NULL,
+	head_rev   TEXT NOT NULL,
+	text_hash  TEXT NOT NULL,
+	deleted    INTEGER NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_pages_active_slug ON pages(slug) WHERE deleted = 0;
+
+CREATE TABLE redirects (
+	old_slug TEXT PRIMARY KEY,
+	page_id  TEXT NOT NULL
+);
+`
