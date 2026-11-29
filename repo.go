@@ -16,6 +16,9 @@ type Repo struct {
 	db *sql.DB
 }
 
+// Init creates a new .wikied repository under dir and opens it.
+// It creates the directory layout and initializes the database tables.
+// It returns ErrAlreadyExists if .wikied already exists under dir.
 func Init(dir string) (r *Repo, err error) {
 	root := filepath.Join(dir, ".wikied")
 	err = os.Mkdir(root, 0755)
@@ -50,6 +53,8 @@ func Init(dir string) (r *Repo, err error) {
 	return r, nil
 }
 
+// Open opens an existing .wikied repository under dir.
+// It enables WAL mode, foreign keys, busy timeout, and immediate transactions.
 func Open(dir string) (*Repo, error) {
 	dbPath := filepath.Join(dir, ".wikied", "wiki.db")
 	dsn := fmt.Sprintf(
@@ -67,6 +72,7 @@ func Open(dir string) (*Repo, error) {
 	return &Repo{db: db}, nil
 }
 
+// Close closes the repository database connection.
 func (r *Repo) Close() error {
 	return r.db.Close()
 }

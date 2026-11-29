@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// TestInitAndOpen checks repository creation, table setup, and reopening.
 func TestInitAndOpen(t *testing.T) {
 	dir := t.TempDir()
 	r, err := Init(dir)
