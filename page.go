@@ -91,14 +91,16 @@ func (r *Repo) Create(slug, body, author string) (Revision, error) {
 	return rev, nil
 }
 
-// Get returns the current page at slug.
+// Get returns the current page at slug, following redirects.
 // It returns ErrInvalidSlug or ErrPageNotFound if the slug is invalid or does
 // not exist.
 func (r *Repo) Get(slug string) (Page, error) {
+	// Normalize slug.
 	slug, err := NormalizeSlug(slug)
 	if err != nil {
 		return Page{}, err
 	}
+	// Look up active page by slug.
 	var p Page
 	var ts string
 	err = r.db.QueryRow(
@@ -108,6 +110,17 @@ func (r *Repo) Get(slug string) (Page, error) {
 		 WHERE p.slug = ? AND p.deleted = 0`,
 		slug,
 	).Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &p.Body, &ts)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Fall back to redirects.
+		err = r.db.QueryRow(
+			`SELECT p.page_id, p.slug, p.head_rev, p.text_hash, t.body, p.updated_at
+			 FROM redirects rd
+			 JOIN pages p ON p.page_id = rd.page_id
+			 JOIN texts t ON t.hash = p.text_hash
+			 WHERE rd.old_slug = ? AND p.deleted = 0`,
+			slug,
+		).Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &p.Body, &ts)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return Page{}, ErrPageNotFound
 	}
