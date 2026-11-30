@@ -195,3 +195,100 @@ func (r *Repo) Edit(pageID, parent, body, author string) (Revision, error) {
 	}
 	return rev, nil
 }
+
+// Rename moves the page identified by pageID to newSlug.
+// It records a redirect from the previous slug and clears any redirect at
+// newSlug.
+func (r *Repo) Rename(pageID, parent, newSlug, author string) (Revision, error) {
+	// Validate input.
+	newSlug, err := NormalizeSlug(newSlug)
+	if err != nil {
+		return Revision{}, err
+	}
+	err = validateAuthor(author)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Begin transaction.
+	tx, err := r.db.Begin()
+	if err != nil {
+		return Revision{}, err
+	}
+	defer tx.Rollback()
+	// Load and check current page.
+	var oldSlug, headRev, textHash string
+	var deleted int
+	err = tx.QueryRow(
+		`SELECT slug, head_rev, text_hash, deleted FROM pages WHERE page_id = ?`,
+		pageID,
+	).Scan(&oldSlug, &headRev, &textHash, &deleted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Revision{}, ErrPageNotFound
+	}
+	if err != nil {
+		return Revision{}, err
+	}
+	if deleted != 0 {
+		return Revision{}, ErrPageNotFound
+	}
+	if headRev != parent {
+		return Revision{}, ErrConflict
+	}
+	if oldSlug == newSlug {
+		return Revision{}, ErrNoChange
+	}
+	// Check target slug conflict.
+	var exists int
+	err = tx.QueryRow(`SELECT 1 FROM pages WHERE slug = ? AND deleted = 0`, newSlug).Scan(&exists)
+	if err == nil {
+		return Revision{}, ErrPageExists
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return Revision{}, err
+	}
+	// Build and store revision.
+	now := time.Now().UTC().Truncate(time.Second)
+	ts := now.Format(time.RFC3339)
+	rev := Revision{
+		PageID:     pageID,
+		ParentHash: parent,
+		Op:         "rename",
+		Slug:       newSlug,
+		TextHash:   textHash,
+		Author:     author,
+		Time:       now,
+	}
+	rev.RevHash = rev.Hash()
+	_, err = tx.Exec(
+		`INSERT INTO revisions (rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		rev.RevHash, rev.PageID, rev.ParentHash, rev.Op, rev.Slug, rev.TextHash, rev.Author, ts,
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Update page and redirects.
+	_, err = tx.Exec(
+		`UPDATE pages SET slug = ?, head_rev = ?, updated_at = ? WHERE page_id = ?`,
+		newSlug, rev.RevHash, ts, pageID,
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	_, err = tx.Exec(
+		`INSERT OR REPLACE INTO redirects (old_slug, page_id) VALUES (?, ?)`,
+		oldSlug, pageID,
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	_, err = tx.Exec(`DELETE FROM redirects WHERE old_slug = ?`, newSlug)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Commit transaction.
+	err = tx.Commit()
+	if err != nil {
+		return Revision{}, err
+	}
+	return rev, nil
+}
