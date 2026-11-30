@@ -10,6 +10,8 @@ import (
 var (
 	ErrPageExists   = errors.New("page already exists")
 	ErrPageNotFound = errors.New("page not found")
+	ErrConflict     = errors.New("revision conflict")
+	ErrNoChange     = errors.New("no change")
 )
 
 type Page struct {
@@ -117,4 +119,79 @@ func (r *Repo) Get(slug string) (Page, error) {
 		return Page{}, err
 	}
 	return p, nil
+}
+
+// Edit appends a new revision with body to the page identified by pageID.
+// It returns ErrInvalidAuthor, ErrPageNotFound, ErrConflict, or ErrNoChange on
+// failure.
+func (r *Repo) Edit(pageID, parent, body, author string) (Revision, error) {
+	err := validateAuthor(author)
+	if err != nil {
+		return Revision{}, err
+	}
+	tx, err := r.db.Begin()
+	if err != nil {
+		return Revision{}, err
+	}
+	defer tx.Rollback()
+	var slug, headRev, curTextHash string
+	var deleted int
+	err = tx.QueryRow(
+		`SELECT slug, head_rev, text_hash, deleted FROM pages WHERE page_id = ?`,
+		pageID,
+	).Scan(&slug, &headRev, &curTextHash, &deleted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Revision{}, ErrPageNotFound
+	}
+	if err != nil {
+		return Revision{}, err
+	}
+	if deleted != 0 {
+		return Revision{}, ErrPageNotFound
+	}
+	if headRev != parent {
+		return Revision{}, ErrConflict
+	}
+	textHash := hashBytes([]byte(body))
+	if textHash == curTextHash {
+		return Revision{}, ErrNoChange
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	ts := now.Format(time.RFC3339)
+	rev := Revision{
+		PageID:     pageID,
+		ParentHash: parent,
+		Op:         "edit",
+		Slug:       slug,
+		TextHash:   textHash,
+		Author:     author,
+		Time:       now,
+	}
+	rev.RevHash = rev.Hash()
+	_, err = tx.Exec(
+		`INSERT OR IGNORE INTO texts (hash, body, size) VALUES (?, ?, ?)`,
+		rev.TextHash, body, len(body),
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	_, err = tx.Exec(
+		`INSERT INTO revisions (rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		rev.RevHash, rev.PageID, rev.ParentHash, rev.Op, rev.Slug, rev.TextHash, rev.Author, ts,
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	_, err = tx.Exec(
+		`UPDATE pages SET head_rev = ?, text_hash = ?, updated_at = ? WHERE page_id = ?`,
+		rev.RevHash, rev.TextHash, ts, pageID,
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	err = tx.Commit()
+	if err != nil {
+		return Revision{}, err
+	}
+	return rev, nil
 }
