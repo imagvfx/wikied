@@ -193,3 +193,66 @@ func TestRename(t *testing.T) {
 		t.Fatalf("Rename: got %v, want ErrInvalidAuthor", err)
 	}
 }
+
+// TestDelete checks page deletion, slug reuse, and error cases.
+func TestDelete(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	rev1, err := r.Create("Blender", "# Blender\n", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	// Delete page and check revision.
+	rev2, err := r.Delete(rev1.PageID, rev1.RevHash, "bob")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if rev2.PageID != rev1.PageID ||
+		rev2.ParentHash != rev1.RevHash ||
+		rev2.Op != "delete" ||
+		rev2.Slug != "blender" ||
+		rev2.TextHash != "" ||
+		rev2.Author != "bob" {
+		t.Fatalf("Delete: unexpected revision: %+v", rev2)
+	}
+	if rev2.RevHash != rev2.Hash() {
+		t.Fatalf("Delete: RevHash = %q, want %q", rev2.RevHash, rev2.Hash())
+	}
+	// Check deleted page is inaccessible.
+	_, err = r.Get("blender")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("Get: got %v, want ErrPageNotFound", err)
+	}
+	_, err = r.Edit(rev1.PageID, rev2.RevHash, "# edit\n", "bob")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("Edit: got %v, want ErrPageNotFound", err)
+	}
+	_, err = r.Rename(rev1.PageID, rev2.RevHash, "mixer", "bob")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("Rename: got %v, want ErrPageNotFound", err)
+	}
+	_, err = r.Delete(rev1.PageID, rev2.RevHash, "bob")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("Delete: got %v, want ErrPageNotFound", err)
+	}
+	// Reuse deleted slug and check error cases.
+	rev3, err := r.Create("Blender", "# New Blender\n", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	_, err = r.Delete(rev3.PageID, "stale", "bob")
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("Delete: got %v, want ErrConflict", err)
+	}
+	_, err = r.Delete("missing", rev3.RevHash, "bob")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("Delete: got %v, want ErrPageNotFound", err)
+	}
+	_, err = r.Delete(rev3.PageID, rev3.RevHash, " ")
+	if !errors.Is(err, ErrInvalidAuthor) {
+		t.Fatalf("Delete: got %v, want ErrInvalidAuthor", err)
+	}
+}
