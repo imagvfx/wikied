@@ -305,3 +305,71 @@ func (r *Repo) Rename(pageID, parent, newSlug, author string) (Revision, error) 
 	}
 	return rev, nil
 }
+
+// Delete marks the page identified by pageID as deleted.
+// It returns ErrInvalidAuthor, ErrPageNotFound, or ErrConflict on failure.
+func (r *Repo) Delete(pageID, parent, author string) (Revision, error) {
+	// Validate input.
+	err := validateAuthor(author)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Begin transaction.
+	tx, err := r.db.Begin()
+	if err != nil {
+		return Revision{}, err
+	}
+	defer tx.Rollback()
+	// Load and check current page.
+	var slug, headRev string
+	var deleted int
+	err = tx.QueryRow(
+		`SELECT slug, head_rev, deleted FROM pages WHERE page_id = ?`,
+		pageID,
+	).Scan(&slug, &headRev, &deleted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Revision{}, ErrPageNotFound
+	}
+	if err != nil {
+		return Revision{}, err
+	}
+	if deleted != 0 {
+		return Revision{}, ErrPageNotFound
+	}
+	if headRev != parent {
+		return Revision{}, ErrConflict
+	}
+	// Build and store revision.
+	now := time.Now().UTC().Truncate(time.Second)
+	ts := now.Format(time.RFC3339)
+	rev := Revision{
+		PageID:     pageID,
+		ParentHash: parent,
+		Op:         "delete",
+		Slug:       slug,
+		Author:     author,
+		Time:       now,
+	}
+	rev.RevHash = rev.Hash()
+	_, err = tx.Exec(
+		`INSERT INTO revisions (rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		rev.RevHash, rev.PageID, rev.ParentHash, rev.Op, rev.Slug, rev.TextHash, rev.Author, ts,
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Update page.
+	_, err = tx.Exec(
+		`UPDATE pages SET head_rev = ?, text_hash = '', deleted = 1, updated_at = ? WHERE page_id = ?`,
+		rev.RevHash, ts, pageID,
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Commit transaction.
+	err = tx.Commit()
+	if err != nil {
+		return Revision{}, err
+	}
+	return rev, nil
+}
