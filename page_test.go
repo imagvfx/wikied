@@ -114,3 +114,82 @@ func TestEdit(t *testing.T) {
 		t.Fatalf("Edit: got %v, want ErrInvalidAuthor", err)
 	}
 }
+
+// TestRename checks page renaming, redirect resolution, and error cases.
+func TestRename(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	rev1, err := r.Create("Blender", "# Blender\n", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	// Rename and check direct and redirect lookup.
+	rev2, err := r.Rename(rev1.PageID, rev1.RevHash, "Mixer", "bob")
+	if err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	if rev2.PageID != rev1.PageID ||
+		rev2.ParentHash != rev1.RevHash ||
+		rev2.Op != "rename" ||
+		rev2.Slug != "mixer" ||
+		rev2.TextHash != rev1.TextHash ||
+		rev2.Author != "bob" {
+		t.Fatalf("Rename: unexpected revision: %+v", rev2)
+	}
+	if rev2.RevHash != rev2.Hash() {
+		t.Fatalf("Rename: RevHash = %q, want %q", rev2.RevHash, rev2.Hash())
+	}
+	for _, slug := range []string{"mixer", "blender"} {
+		p, err := r.Get(slug)
+		if err != nil {
+			t.Fatalf("Get(%q): %v", slug, err)
+		}
+		if p.PageID != rev1.PageID || p.Slug != "mixer" || p.HeadRev != rev2.RevHash {
+			t.Fatalf("Get(%q): unexpected page: %+v", slug, p)
+		}
+	}
+	// Rename back to original slug.
+	rev3, err := r.Rename(rev1.PageID, rev2.RevHash, "blender", "bob")
+	if err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	p, err := r.Get("mixer")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if p.Slug != "blender" || p.HeadRev != rev3.RevHash {
+		t.Fatalf("Get: unexpected page: %+v", p)
+	}
+	// Check error cases.
+	_, err = r.Rename(rev1.PageID, rev2.RevHash, "other", "bob")
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("Rename: got %v, want ErrConflict", err)
+	}
+	_, err = r.Rename(rev1.PageID, rev3.RevHash, "blender", "bob")
+	if !errors.Is(err, ErrNoChange) {
+		t.Fatalf("Rename: got %v, want ErrNoChange", err)
+	}
+	_, err = r.Create("블렌더", "# 블렌더\n", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	_, err = r.Rename(rev1.PageID, rev3.RevHash, "블렌더", "bob")
+	if !errors.Is(err, ErrPageExists) {
+		t.Fatalf("Rename: got %v, want ErrPageExists", err)
+	}
+	_, err = r.Rename("missing", rev3.RevHash, "other", "bob")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("Rename: got %v, want ErrPageNotFound", err)
+	}
+	_, err = r.Rename(rev1.PageID, rev3.RevHash, "", "bob")
+	if !errors.Is(err, ErrInvalidSlug) {
+		t.Fatalf("Rename: got %v, want ErrInvalidSlug", err)
+	}
+	_, err = r.Rename(rev1.PageID, rev3.RevHash, "other", " ")
+	if !errors.Is(err, ErrInvalidAuthor) {
+		t.Fatalf("Rename: got %v, want ErrInvalidAuthor", err)
+	}
+}
