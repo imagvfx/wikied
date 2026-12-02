@@ -8,10 +8,11 @@ import (
 )
 
 var (
-	ErrPageExists   = errors.New("page already exists")
-	ErrPageNotFound = errors.New("page not found")
-	ErrConflict     = errors.New("revision conflict")
-	ErrNoChange     = errors.New("no change")
+	ErrPageExists     = errors.New("page already exists")
+	ErrPageNotFound   = errors.New("page not found")
+	ErrPageNotDeleted = errors.New("page is not deleted")
+	ErrConflict       = errors.New("revision conflict")
+	ErrNoChange       = errors.New("no change")
 )
 
 type Page struct {
@@ -363,6 +364,110 @@ func (r *Repo) Delete(pageID, parent, author string) (Revision, error) {
 		`UPDATE pages SET head_rev = ?, text_hash = '', deleted = 1, updated_at = ? WHERE page_id = ?`,
 		rev.RevHash, ts, pageID,
 	)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Commit transaction.
+	err = tx.Commit()
+	if err != nil {
+		return Revision{}, err
+	}
+	return rev, nil
+}
+
+// Restore restores a deleted page identified by pageID.
+// If slug is empty, it uses the page's last slug; otherwise it uses the
+// normalized slug.
+// It returns ErrInvalidSlug, ErrInvalidAuthor, ErrPageNotFound,
+// ErrPageNotDeleted, ErrConflict, or ErrPageExists on failure.
+func (r *Repo) Restore(pageID, parent, slug, author string) (Revision, error) {
+	// Validate input.
+	if slug != "" {
+		var err error
+		slug, err = NormalizeSlug(slug)
+		if err != nil {
+			return Revision{}, err
+		}
+	}
+	err := validateAuthor(author)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Begin transaction.
+	tx, err := r.db.Begin()
+	if err != nil {
+		return Revision{}, err
+	}
+	defer tx.Rollback()
+	// Load and check current page.
+	var lastSlug, headRev string
+	var deleted int
+	err = tx.QueryRow(
+		`SELECT slug, head_rev, deleted FROM pages WHERE page_id = ?`,
+		pageID,
+	).Scan(&lastSlug, &headRev, &deleted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Revision{}, ErrPageNotFound
+	}
+	if err != nil {
+		return Revision{}, err
+	}
+	if deleted == 0 {
+		return Revision{}, ErrPageNotDeleted
+	}
+	if headRev != parent {
+		return Revision{}, ErrConflict
+	}
+	if slug == "" {
+		slug = lastSlug
+	}
+	// Check target slug conflict.
+	var exists int
+	err = tx.QueryRow(`SELECT 1 FROM pages WHERE slug = ? AND deleted = 0`, slug).Scan(&exists)
+	if err == nil {
+		return Revision{}, ErrPageExists
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return Revision{}, err
+	}
+	// Load last text hash before deletion.
+	var textHash string
+	err = tx.QueryRow(
+		`SELECT text_hash FROM revisions WHERE page_id = ? AND text_hash != '' ORDER BY seq DESC LIMIT 1`,
+		pageID,
+	).Scan(&textHash)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Build and store revision.
+	now := time.Now().UTC().Truncate(time.Second)
+	ts := now.Format(time.RFC3339)
+	rev := Revision{
+		PageID:     pageID,
+		ParentHash: parent,
+		Op:         "restore",
+		Slug:       slug,
+		TextHash:   textHash,
+		Author:     author,
+		Time:       now,
+	}
+	rev.RevHash = rev.Hash()
+	_, err = tx.Exec(
+		`INSERT INTO revisions (rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		rev.RevHash, rev.PageID, rev.ParentHash, rev.Op, rev.Slug, rev.TextHash, rev.Author, ts,
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	// Update page and redirects.
+	_, err = tx.Exec(
+		`UPDATE pages SET slug = ?, head_rev = ?, text_hash = ?, deleted = 0, updated_at = ? WHERE page_id = ?`,
+		slug, rev.RevHash, textHash, ts, pageID,
+	)
+	if err != nil {
+		return Revision{}, err
+	}
+	_, err = tx.Exec(`DELETE FROM redirects WHERE old_slug = ?`, slug)
 	if err != nil {
 		return Revision{}, err
 	}
