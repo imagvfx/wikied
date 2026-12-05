@@ -12,16 +12,20 @@
 
 ## Core Model
 
+- Pages are flat, independent units rather than a directory tree. Hierarchies
+  such as manuals or guides are built by composing pages together (optionally
+  pinned to specific revision hashes), so one page can appear in multiple
+  contexts without duplication.
 - Each page has its own history, not a snapshot of the whole repo.
-- Each page has a fixed `page_id` (UUID v7), while its path (`slug`) can
-  change without breaking history.
+- Each page has a fixed `page_id` (UUID v7), while its `slug` can change
+  without breaking history.
 - Hashes include the algorithm name (for example, `sha256:<hex>`) so the
   hash algorithm can be changed later.
 - Each page keeps a hash chain of revisions with full text saved per
   revision (delta storage can be added later without changing hashes).
 - `create`, `edit`, `rename`, `delete`, and `restore` are all saved in the
-  revision history, so other tables (`pages`, `redirects`, search) can be
-  rebuilt from it at any time.
+  revision history, so other tables (`pages`, `redirects`, links, search)
+  can be rebuilt from it at any time.
 - Binary files are saved in a shared `blobs/` folder by hash and linked from
   page text. Unused files can be removed later with GC.
 
@@ -36,7 +40,7 @@ and `text` on `delete`.
 page <uuid>
 parent <rev_hash>
 op <create|edit|rename|delete|restore>
-slug <path>
+slug <name>
 text <text_hash>
 author <name>
 time <utc-rfc3339>
@@ -44,11 +48,12 @@ time <utc-rfc3339>
 
 ## Operation Rules
 
-- Slugs are stored as UTF-8 with Unicode NFC normalization and lowercased.
-- Leading, trailing, and duplicate slashes are removed. Spaces and
-  consecutive underscores are merged into a single `_`.
-- Empty slugs, `.`, `..`, control characters (including newlines), and paths
-  starting with `@` are not allowed.
+- Slugs are flat names (no `/` hierarchy), stored as UTF-8 with Unicode NFC
+  normalization and lowercased.
+- Spaces and consecutive underscores are merged into a single `_`, and
+  leading or trailing underscores are trimmed.
+- Empty slugs, `/`, `.`, `..`, control characters (including newlines), and
+  names starting with `@` are not allowed.
 - `edit`, `rename`, `delete`, and `restore` must pass the expected `parent`
   revision hash. If it does not match the latest revision, the operation
   fails with a conflict error.
@@ -57,6 +62,9 @@ time <utc-rfc3339>
   slug-exists error.
 - An `edit` with the same text hash (or a `rename` to the same slug) does
   not create a new revision and returns a no-change error.
+- Deleted pages remain queryable separately from active pages. Because a
+  deleted slug can be reused, looking up deleted pages by slug can return
+  multiple pages, distinguished by `page_id`.
 
 ## Database Tables
 
@@ -79,5 +87,6 @@ rebuilt from `revisions`.
   `text_hash`, `deleted`, `updated_at`
 - `redirects`: `old_slug` (PK), `page_id`
 
-Search indexing is left out of the core schema for now and will be added
-later as a derived layer.
+Link tracking (such as backlinks and page composition) and search indexing
+are left out of the core schema for now and will be added later as derived
+layers.
