@@ -11,13 +11,13 @@ func TestNormalizeSlug(t *testing.T) {
 		in   string
 		want string
 	}{
-		{"Blender", "blender"},
-		{"  Blender   Install ", "blender_install"},
-		{"a _ _ b", "a_b"},
-		{"_foo_bar_", "foo_bar"},
-		{"v1.2", "v1.2"},
-		{"블렌더 설치", "블렌더_설치"},
-		{"\u1107\u1173\u11af\u1105\u1166\u11ab\u1103\u1165", "블렌더"},
+		{"Popular", "popular"},
+		{"  Defying   Gravity ", "defying_gravity"},
+		{"for _ _ good", "for_good"},
+		{"_no_good_deed_", "no_good_deed"},
+		{"act1.2", "act1.2"},
+		{"중력을 벗어나", "중력을_벗어나"},
+		{"\u110b\u1171\u110f\u1175\u1103\u1173", "위키드"},
 	}
 	for _, tc := range valid {
 		got, err := NormalizeSlug(tc.in)
@@ -36,9 +36,9 @@ func TestNormalizeSlug(t *testing.T) {
 		".",
 		"..",
 		"_._",
-		"guide/blender",
-		"/blender",
-		"blender/",
+		"act1/popular",
+		"/popular",
+		"popular/",
 		"///",
 		"@system",
 		"_@static",
