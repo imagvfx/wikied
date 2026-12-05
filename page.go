@@ -478,3 +478,55 @@ func (r *Repo) Restore(pageID, parent, slug, author string) (Revision, error) {
 	}
 	return rev, nil
 }
+
+// Deleted returns deleted pages at slug, ordered from most recently deleted to
+// oldest.
+// Each returned Page holds the delete revision in HeadRev and the last content
+// before deletion in TextHash and Body.
+// It returns ErrInvalidSlug if slug is invalid.
+func (r *Repo) Deleted(slug string) ([]Page, error) {
+	// Normalize slug.
+	slug, err := NormalizeSlug(slug)
+	if err != nil {
+		return nil, err
+	}
+	// Query deleted pages and their last text before deletion.
+	rows, err := r.db.Query(
+		`SELECT p.page_id, p.slug, p.head_rev, t.hash, t.body, p.updated_at
+		 FROM pages p
+		 JOIN revisions hr ON hr.rev_hash = p.head_rev
+		 JOIN texts t ON t.hash = (
+		 	SELECT r.text_hash
+		 	FROM revisions r
+		 	WHERE r.page_id = p.page_id AND r.text_hash != ''
+		 	ORDER BY r.seq DESC
+		 	LIMIT 1
+		 )
+		 WHERE p.slug = ? AND p.deleted = 1
+		 ORDER BY hr.seq DESC`,
+		slug,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var pages []Page
+	for rows.Next() {
+		var p Page
+		var ts string
+		err = rows.Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &p.Body, &ts)
+		if err != nil {
+			return nil, err
+		}
+		p.UpdatedAt, err = time.Parse(time.RFC3339, ts)
+		if err != nil {
+			return nil, err
+		}
+		pages = append(pages, p)
+	}
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return pages, nil
+}
