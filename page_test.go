@@ -458,24 +458,24 @@ func TestList(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("List: got %d pages, want 0", len(got))
 	}
-	revC, err := r.Create("charlie", "c", "alice")
+	revPopular, err := r.Create("popular", "pink goes good with green", "glinda")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	revA, err := r.Create("alpha", "a", "alice")
+	revDefying, err := r.Create("defying_gravity", "something has changed within me", "elphaba")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	revB, err := r.Create("bravo", "b", "alice")
+	revForGood, err := r.Create("for_good", "because i knew you", "glinda")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	// Deleted page is excluded from List.
-	revD, err := r.Create("deleted", "d", "alice")
+	revWizard, err := r.Create("wizard_and_i", "a celebration throughout oz", "elphaba")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	_, err = r.Delete(revD.PageID, revD.RevHash, "alice")
+	_, err = r.Delete(revWizard.PageID, revWizard.RevHash, "elphaba")
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -487,17 +487,17 @@ func TestList(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("List: got %d pages, want 3", len(got))
 	}
-	if got[0].PageID != revA.PageID ||
-		got[0].Slug != "alpha" ||
-		got[0].HeadRev != revA.RevHash ||
-		got[0].TextHash != revA.TextHash ||
-		!got[0].UpdatedAt.Equal(revA.Time) {
+	if got[0].PageID != revDefying.PageID ||
+		got[0].Slug != "defying_gravity" ||
+		got[0].HeadRev != revDefying.RevHash ||
+		got[0].TextHash != revDefying.TextHash ||
+		!got[0].UpdatedAt.Equal(revDefying.Time) {
 		t.Fatalf("List[0]: unexpected page: %+v", got[0])
 	}
-	if got[1].PageID != revB.PageID || got[1].Slug != "bravo" {
+	if got[1].PageID != revForGood.PageID || got[1].Slug != "for_good" {
 		t.Fatalf("List[1]: unexpected page: %+v", got[1])
 	}
-	if got[2].PageID != revC.PageID || got[2].Slug != "charlie" {
+	if got[2].PageID != revPopular.PageID || got[2].Slug != "popular" {
 		t.Fatalf("List[2]: unexpected page: %+v", got[2])
 	}
 	// Limit and offset paginate the result.
@@ -505,7 +505,7 @@ func TestList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(got) != 1 || got[0].Slug != "bravo" {
+	if len(got) != 1 || got[0].Slug != "for_good" {
 		t.Fatalf("List(1, 1): unexpected pages: %+v", got)
 	}
 	// Zero limit returns no pages.
