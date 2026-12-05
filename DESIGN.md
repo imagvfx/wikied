@@ -54,6 +54,8 @@ time <utc-rfc3339>
   leading or trailing underscores are trimmed.
 - Empty slugs, `/`, `.`, `..`, control characters (including newlines), and
   names starting with `@` are not allowed.
+- Repository operations expect already-normalized slugs and return an invalid
+  slug error otherwise. Callers normalize raw user input before calling them.
 - `edit`, `rename`, `delete`, and `restore` must pass the expected `parent`
   revision hash. If it does not match the latest revision, the operation
   fails with a conflict error.
