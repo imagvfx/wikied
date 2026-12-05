@@ -441,3 +441,79 @@ func TestDeleted(t *testing.T) {
 		t.Fatalf("Deleted: got %v, want ErrInvalidSlug", err)
 	}
 }
+
+// TestList verifies listing active pages with ordering and pagination.
+func TestList(t *testing.T) {
+	dir := t.TempDir()
+	r, err := Init(dir)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	// Empty repository returns no pages.
+	got, err := r.List(10, 0)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("List: got %d pages, want 0", len(got))
+	}
+	revC, err := r.Create("charlie", "c", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	revA, err := r.Create("alpha", "a", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	revB, err := r.Create("bravo", "b", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	// Deleted page is excluded from List.
+	revD, err := r.Create("deleted", "d", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	_, err = r.Delete(revD.PageID, revD.RevHash, "alice")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	// Negative limit returns all active pages ordered by slug.
+	got, err = r.List(-1, -1)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("List: got %d pages, want 3", len(got))
+	}
+	if got[0].PageID != revA.PageID ||
+		got[0].Slug != "alpha" ||
+		got[0].HeadRev != revA.RevHash ||
+		got[0].TextHash != revA.TextHash ||
+		!got[0].UpdatedAt.Equal(revA.Time) {
+		t.Fatalf("List[0]: unexpected page: %+v", got[0])
+	}
+	if got[1].PageID != revB.PageID || got[1].Slug != "bravo" {
+		t.Fatalf("List[1]: unexpected page: %+v", got[1])
+	}
+	if got[2].PageID != revC.PageID || got[2].Slug != "charlie" {
+		t.Fatalf("List[2]: unexpected page: %+v", got[2])
+	}
+	// Limit and offset paginate the result.
+	got, err = r.List(1, 1)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(got) != 1 || got[0].Slug != "bravo" {
+		t.Fatalf("List(1, 1): unexpected pages: %+v", got)
+	}
+	// Zero limit returns no pages.
+	got, err = r.List(0, 0)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("List(0, 0): got %d pages, want 0", len(got))
+	}
+}
