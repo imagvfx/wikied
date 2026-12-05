@@ -75,49 +75,49 @@ func TestEdit(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
-	rev1, err := r.Create("what_is_this_feeling", "# What Is This Feeling?\n", "elphaba")
+	revCreate, err := r.Create("what_is_this_feeling", "# What Is This Feeling?\n", "elphaba")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	body := "# What Is This Feeling?\n\nUnadulterated loathing.\n"
-	rev2, err := r.Edit(rev1.PageID, rev1.RevHash, body, "glinda")
+	revEdit, err := r.Edit(revCreate.PageID, revCreate.RevHash, body, "glinda")
 	if err != nil {
 		t.Fatalf("Edit: %v", err)
 	}
-	if rev2.PageID != rev1.PageID ||
-		rev2.ParentHash != rev1.RevHash ||
-		rev2.Op != "edit" ||
-		rev2.Slug != "what_is_this_feeling" ||
-		rev2.TextHash != hashBytes([]byte(body)) ||
-		rev2.Author != "glinda" {
-		t.Fatalf("Edit: unexpected revision: %+v", rev2)
+	if revEdit.PageID != revCreate.PageID ||
+		revEdit.ParentHash != revCreate.RevHash ||
+		revEdit.Op != "edit" ||
+		revEdit.Slug != "what_is_this_feeling" ||
+		revEdit.TextHash != hashBytes([]byte(body)) ||
+		revEdit.Author != "glinda" {
+		t.Fatalf("Edit: unexpected revision: %+v", revEdit)
 	}
-	if rev2.RevHash != rev2.Hash() {
-		t.Fatalf("Edit: RevHash = %q, want %q", rev2.RevHash, rev2.Hash())
+	if revEdit.RevHash != revEdit.Hash() {
+		t.Fatalf("Edit: RevHash = %q, want %q", revEdit.RevHash, revEdit.Hash())
 	}
 	p, err := r.Get("what_is_this_feeling")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if p.HeadRev != rev2.RevHash ||
-		p.TextHash != rev2.TextHash ||
+	if p.HeadRev != revEdit.RevHash ||
+		p.TextHash != revEdit.TextHash ||
 		p.Body != body ||
-		!p.UpdatedAt.Equal(rev2.Time) {
+		!p.UpdatedAt.Equal(revEdit.Time) {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
-	_, err = r.Edit(rev1.PageID, rev1.RevHash, "# stale\n", "glinda")
+	_, err = r.Edit(revCreate.PageID, revCreate.RevHash, "# stale\n", "glinda")
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Edit: got %v, want ErrConflict", err)
 	}
-	_, err = r.Edit(rev1.PageID, rev2.RevHash, body, "glinda")
+	_, err = r.Edit(revCreate.PageID, revEdit.RevHash, body, "glinda")
 	if !errors.Is(err, ErrNoChange) {
 		t.Fatalf("Edit: got %v, want ErrNoChange", err)
 	}
-	_, err = r.Edit("missing", rev2.RevHash, "# missing\n", "glinda")
+	_, err = r.Edit("missing", revEdit.RevHash, "# missing\n", "glinda")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Edit: got %v, want ErrPageNotFound", err)
 	}
-	_, err = r.Edit(rev1.PageID, rev2.RevHash, "# bad\n", " ")
+	_, err = r.Edit(revCreate.PageID, revEdit.RevHash, "# bad\n", " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Edit: got %v, want ErrInvalidAuthor", err)
 	}
@@ -130,37 +130,37 @@ func TestRename(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
-	rev1, err := r.Create("no_one_mourns_the_wicked", "# No One Mourns the Wicked\n", "glinda")
+	revMourns, err := r.Create("no_one_mourns_the_wicked", "# No One Mourns the Wicked\n", "glinda")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	// Rename and check direct and redirect lookup.
-	rev2, err := r.Rename(rev1.PageID, rev1.RevHash, "thank_goodness", "glinda")
+	revThank, err := r.Rename(revMourns.PageID, revMourns.RevHash, "thank_goodness", "glinda")
 	if err != nil {
 		t.Fatalf("Rename: %v", err)
 	}
-	if rev2.PageID != rev1.PageID ||
-		rev2.ParentHash != rev1.RevHash ||
-		rev2.Op != "rename" ||
-		rev2.Slug != "thank_goodness" ||
-		rev2.TextHash != rev1.TextHash ||
-		rev2.Author != "glinda" {
-		t.Fatalf("Rename: unexpected revision: %+v", rev2)
+	if revThank.PageID != revMourns.PageID ||
+		revThank.ParentHash != revMourns.RevHash ||
+		revThank.Op != "rename" ||
+		revThank.Slug != "thank_goodness" ||
+		revThank.TextHash != revMourns.TextHash ||
+		revThank.Author != "glinda" {
+		t.Fatalf("Rename: unexpected revision: %+v", revThank)
 	}
-	if rev2.RevHash != rev2.Hash() {
-		t.Fatalf("Rename: RevHash = %q, want %q", rev2.RevHash, rev2.Hash())
+	if revThank.RevHash != revThank.Hash() {
+		t.Fatalf("Rename: RevHash = %q, want %q", revThank.RevHash, revThank.Hash())
 	}
 	for _, slug := range []string{"thank_goodness", "no_one_mourns_the_wicked"} {
 		p, err := r.Get(slug)
 		if err != nil {
 			t.Fatalf("Get(%q): %v", slug, err)
 		}
-		if p.PageID != rev1.PageID || p.Slug != "thank_goodness" || p.HeadRev != rev2.RevHash {
+		if p.PageID != revMourns.PageID || p.Slug != "thank_goodness" || p.HeadRev != revThank.RevHash {
 			t.Fatalf("Get(%q): unexpected page: %+v", slug, p)
 		}
 	}
 	// Rename back to original slug.
-	rev3, err := r.Rename(rev1.PageID, rev2.RevHash, "no_one_mourns_the_wicked", "glinda")
+	revBack, err := r.Rename(revMourns.PageID, revThank.RevHash, "no_one_mourns_the_wicked", "glinda")
 	if err != nil {
 		t.Fatalf("Rename: %v", err)
 	}
@@ -168,15 +168,15 @@ func TestRename(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if p.Slug != "no_one_mourns_the_wicked" || p.HeadRev != rev3.RevHash {
+	if p.Slug != "no_one_mourns_the_wicked" || p.HeadRev != revBack.RevHash {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
 	// Check error cases.
-	_, err = r.Rename(rev1.PageID, rev2.RevHash, "other", "glinda")
+	_, err = r.Rename(revMourns.PageID, revThank.RevHash, "other", "glinda")
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Rename: got %v, want ErrConflict", err)
 	}
-	_, err = r.Rename(rev1.PageID, rev3.RevHash, "no_one_mourns_the_wicked", "glinda")
+	_, err = r.Rename(revMourns.PageID, revBack.RevHash, "no_one_mourns_the_wicked", "glinda")
 	if !errors.Is(err, ErrNoChange) {
 		t.Fatalf("Rename: got %v, want ErrNoChange", err)
 	}
@@ -184,19 +184,19 @@ func TestRename(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	_, err = r.Rename(rev1.PageID, rev3.RevHash, "중력을_벗어나", "glinda")
+	_, err = r.Rename(revMourns.PageID, revBack.RevHash, "중력을_벗어나", "glinda")
 	if !errors.Is(err, ErrPageExists) {
 		t.Fatalf("Rename: got %v, want ErrPageExists", err)
 	}
-	_, err = r.Rename("missing", rev3.RevHash, "other", "glinda")
+	_, err = r.Rename("missing", revBack.RevHash, "other", "glinda")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Rename: got %v, want ErrPageNotFound", err)
 	}
-	_, err = r.Rename(rev1.PageID, rev3.RevHash, "", "glinda")
+	_, err = r.Rename(revMourns.PageID, revBack.RevHash, "", "glinda")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Rename: got %v, want ErrInvalidSlug", err)
 	}
-	_, err = r.Rename(rev1.PageID, rev3.RevHash, "other", " ")
+	_, err = r.Rename(revMourns.PageID, revBack.RevHash, "other", " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Rename: got %v, want ErrInvalidAuthor", err)
 	}
@@ -209,57 +209,57 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
-	rev1, err := r.Create("wizard_and_i", "# The Wizard and I\n", "elphaba")
+	revCreate, err := r.Create("wizard_and_i", "# The Wizard and I\n", "elphaba")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	// Delete page and check revision.
-	rev2, err := r.Delete(rev1.PageID, rev1.RevHash, "elphaba")
+	revDelete, err := r.Delete(revCreate.PageID, revCreate.RevHash, "elphaba")
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if rev2.PageID != rev1.PageID ||
-		rev2.ParentHash != rev1.RevHash ||
-		rev2.Op != "delete" ||
-		rev2.Slug != "wizard_and_i" ||
-		rev2.TextHash != "" ||
-		rev2.Author != "elphaba" {
-		t.Fatalf("Delete: unexpected revision: %+v", rev2)
+	if revDelete.PageID != revCreate.PageID ||
+		revDelete.ParentHash != revCreate.RevHash ||
+		revDelete.Op != "delete" ||
+		revDelete.Slug != "wizard_and_i" ||
+		revDelete.TextHash != "" ||
+		revDelete.Author != "elphaba" {
+		t.Fatalf("Delete: unexpected revision: %+v", revDelete)
 	}
-	if rev2.RevHash != rev2.Hash() {
-		t.Fatalf("Delete: RevHash = %q, want %q", rev2.RevHash, rev2.Hash())
+	if revDelete.RevHash != revDelete.Hash() {
+		t.Fatalf("Delete: RevHash = %q, want %q", revDelete.RevHash, revDelete.Hash())
 	}
 	// Check deleted page is inaccessible.
 	_, err = r.Get("wizard_and_i")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Get: got %v, want ErrPageNotFound", err)
 	}
-	_, err = r.Edit(rev1.PageID, rev2.RevHash, "# edit\n", "morrible")
+	_, err = r.Edit(revCreate.PageID, revDelete.RevHash, "# edit\n", "morrible")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Edit: got %v, want ErrPageNotFound", err)
 	}
-	_, err = r.Rename(rev1.PageID, rev2.RevHash, "wonderful", "morrible")
+	_, err = r.Rename(revCreate.PageID, revDelete.RevHash, "wonderful", "morrible")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Rename: got %v, want ErrPageNotFound", err)
 	}
-	_, err = r.Delete(rev1.PageID, rev2.RevHash, "morrible")
+	_, err = r.Delete(revCreate.PageID, revDelete.RevHash, "morrible")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Delete: got %v, want ErrPageNotFound", err)
 	}
 	// Reuse deleted slug and check error cases.
-	rev3, err := r.Create("wizard_and_i", "# Official Oz Notice\n", "morrible")
+	revNotice, err := r.Create("wizard_and_i", "# Official Oz Notice\n", "morrible")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	_, err = r.Delete(rev3.PageID, "stale", "morrible")
+	_, err = r.Delete(revNotice.PageID, "stale", "morrible")
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Delete: got %v, want ErrConflict", err)
 	}
-	_, err = r.Delete("missing", rev3.RevHash, "morrible")
+	_, err = r.Delete("missing", revNotice.RevHash, "morrible")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Delete: got %v, want ErrPageNotFound", err)
 	}
-	_, err = r.Delete(rev3.PageID, rev3.RevHash, " ")
+	_, err = r.Delete(revNotice.PageID, revNotice.RevHash, " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Delete: got %v, want ErrInvalidAuthor", err)
 	}
@@ -273,54 +273,54 @@ func TestRestore(t *testing.T) {
 	}
 	defer r.Close()
 	body := "# As Long as You're Mine\n"
-	rev1, err := r.Create("as_long_as_youre_mine", body, "elphaba")
+	revCreate, err := r.Create("as_long_as_youre_mine", body, "elphaba")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	rev2, err := r.Delete(rev1.PageID, rev1.RevHash, "fiyero")
+	revDelete, err := r.Delete(revCreate.PageID, revCreate.RevHash, "fiyero")
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	// Restore with stale parent fails with conflict.
-	_, err = r.Restore(rev1.PageID, rev1.RevHash, "", "fiyero")
+	_, err = r.Restore(revCreate.PageID, revCreate.RevHash, "", "fiyero")
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Restore: got %v, want ErrConflict", err)
 	}
 	// Restore to original slug and check revision and page.
-	rev3, err := r.Restore(rev1.PageID, rev2.RevHash, "", "elphaba")
+	revRestore, err := r.Restore(revCreate.PageID, revDelete.RevHash, "", "elphaba")
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if rev3.PageID != rev1.PageID ||
-		rev3.ParentHash != rev2.RevHash ||
-		rev3.Op != "restore" ||
-		rev3.Slug != "as_long_as_youre_mine" ||
-		rev3.TextHash != rev1.TextHash ||
-		rev3.Author != "elphaba" {
-		t.Fatalf("Restore: unexpected revision: %+v", rev3)
+	if revRestore.PageID != revCreate.PageID ||
+		revRestore.ParentHash != revDelete.RevHash ||
+		revRestore.Op != "restore" ||
+		revRestore.Slug != "as_long_as_youre_mine" ||
+		revRestore.TextHash != revCreate.TextHash ||
+		revRestore.Author != "elphaba" {
+		t.Fatalf("Restore: unexpected revision: %+v", revRestore)
 	}
-	if rev3.RevHash != rev3.Hash() {
-		t.Fatalf("Restore: RevHash = %q, want %q", rev3.RevHash, rev3.Hash())
+	if revRestore.RevHash != revRestore.Hash() {
+		t.Fatalf("Restore: RevHash = %q, want %q", revRestore.RevHash, revRestore.Hash())
 	}
 	p, err := r.Get("as_long_as_youre_mine")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if p.PageID != rev1.PageID ||
+	if p.PageID != revCreate.PageID ||
 		p.Slug != "as_long_as_youre_mine" ||
-		p.HeadRev != rev3.RevHash ||
-		p.TextHash != rev1.TextHash ||
+		p.HeadRev != revRestore.RevHash ||
+		p.TextHash != revCreate.TextHash ||
 		p.Body != body ||
-		!p.UpdatedAt.Equal(rev3.Time) {
+		!p.UpdatedAt.Equal(revRestore.Time) {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
 	// Restore an active page fails.
-	_, err = r.Restore(rev1.PageID, rev3.RevHash, "", "elphaba")
+	_, err = r.Restore(revCreate.PageID, revRestore.RevHash, "", "elphaba")
 	if !errors.Is(err, ErrPageNotDeleted) {
 		t.Fatalf("Restore: got %v, want ErrPageNotDeleted", err)
 	}
 	// Restore to a new slug when original slug is taken.
-	rev4, err := r.Delete(rev1.PageID, rev3.RevHash, "fiyero")
+	revDeleteAgain, err := r.Delete(revCreate.PageID, revRestore.RevHash, "fiyero")
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -328,34 +328,34 @@ func TestRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	_, err = r.Restore(rev1.PageID, rev4.RevHash, "", "elphaba")
+	_, err = r.Restore(revCreate.PageID, revDeleteAgain.RevHash, "", "elphaba")
 	if !errors.Is(err, ErrPageExists) {
 		t.Fatalf("Restore: got %v, want ErrPageExists", err)
 	}
-	rev5, err := r.Restore(rev1.PageID, rev4.RevHash, "no_good_deed", "elphaba")
+	revNoGoodDeed, err := r.Restore(revCreate.PageID, revDeleteAgain.RevHash, "no_good_deed", "elphaba")
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if rev5.Slug != "no_good_deed" || rev5.TextHash != rev1.TextHash {
-		t.Fatalf("Restore: unexpected revision: %+v", rev5)
+	if revNoGoodDeed.Slug != "no_good_deed" || revNoGoodDeed.TextHash != revCreate.TextHash {
+		t.Fatalf("Restore: unexpected revision: %+v", revNoGoodDeed)
 	}
 	p, err = r.Get("no_good_deed")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if p.PageID != rev1.PageID || p.Slug != "no_good_deed" || p.HeadRev != rev5.RevHash || p.Body != body {
+	if p.PageID != revCreate.PageID || p.Slug != "no_good_deed" || p.HeadRev != revNoGoodDeed.RevHash || p.Body != body {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
 	// Check remaining error cases.
-	_, err = r.Restore("missing", rev5.RevHash, "", "elphaba")
+	_, err = r.Restore("missing", revNoGoodDeed.RevHash, "", "elphaba")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Restore: got %v, want ErrPageNotFound", err)
 	}
-	_, err = r.Restore(rev1.PageID, rev5.RevHash, "@bad", "elphaba")
+	_, err = r.Restore(revCreate.PageID, revNoGoodDeed.RevHash, "@bad", "elphaba")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Restore: got %v, want ErrInvalidSlug", err)
 	}
-	_, err = r.Restore(rev1.PageID, rev5.RevHash, "", " ")
+	_, err = r.Restore(revCreate.PageID, revNoGoodDeed.RevHash, "", " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Restore: got %v, want ErrInvalidAuthor", err)
 	}
@@ -375,27 +375,27 @@ func TestDeleted(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("Deleted: got %d pages, want 0", len(got))
 	}
-	// Create, edit, and delete first page.
-	rev1, err := r.Create("wizard_and_i", "# The Wizard and I\n", "elphaba")
+	// Create, edit, and delete older page.
+	createOld, err := r.Create("wizard_and_i", "# The Wizard and I\n", "elphaba")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	body1 := "# The Wizard and I\n\nMy future is unlimited.\n"
-	edit1, err := r.Edit(rev1.PageID, rev1.RevHash, body1, "elphaba")
+	bodyOld := "# The Wizard and I\n\nMy future is unlimited.\n"
+	editOld, err := r.Edit(createOld.PageID, createOld.RevHash, bodyOld, "elphaba")
 	if err != nil {
 		t.Fatalf("Edit: %v", err)
 	}
-	del1, err := r.Delete(rev1.PageID, edit1.RevHash, "elphaba")
+	delOld, err := r.Delete(createOld.PageID, editOld.RevHash, "elphaba")
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	// Create and delete second page at the same slug, plus an active third page.
-	body2 := "# The Wizard and I\n\nA celebration throughout Oz.\n"
-	rev2, err := r.Create("wizard_and_i", body2, "elphaba")
+	// Create and delete newer page at the same slug, plus an active third page.
+	bodyNew := "# The Wizard and I\n\nA celebration throughout Oz.\n"
+	createNew, err := r.Create("wizard_and_i", bodyNew, "elphaba")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	del2, err := r.Delete(rev2.PageID, rev2.RevHash, "elphaba")
+	delNew, err := r.Delete(createNew.PageID, createNew.RevHash, "elphaba")
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -411,20 +411,20 @@ func TestDeleted(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("Deleted: got %d pages, want 2", len(got))
 	}
-	if got[0].PageID != rev2.PageID ||
+	if got[0].PageID != createNew.PageID ||
 		got[0].Slug != "wizard_and_i" ||
-		got[0].HeadRev != del2.RevHash ||
-		got[0].TextHash != rev2.TextHash ||
-		got[0].Body != body2 ||
-		!got[0].UpdatedAt.Equal(del2.Time) {
+		got[0].HeadRev != delNew.RevHash ||
+		got[0].TextHash != createNew.TextHash ||
+		got[0].Body != bodyNew ||
+		!got[0].UpdatedAt.Equal(delNew.Time) {
 		t.Fatalf("Deleted[0]: unexpected page: %+v", got[0])
 	}
-	if got[1].PageID != rev1.PageID ||
+	if got[1].PageID != createOld.PageID ||
 		got[1].Slug != "wizard_and_i" ||
-		got[1].HeadRev != del1.RevHash ||
-		got[1].TextHash != edit1.TextHash ||
-		got[1].Body != body1 ||
-		!got[1].UpdatedAt.Equal(del1.Time) {
+		got[1].HeadRev != delOld.RevHash ||
+		got[1].TextHash != editOld.TextHash ||
+		got[1].Body != bodyOld ||
+		!got[1].UpdatedAt.Equal(delOld.Time) {
 		t.Fatalf("Deleted[1]: unexpected page: %+v", got[1])
 	}
 	// Restored page is no longer returned by Deleted.
@@ -436,7 +436,7 @@ func TestDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Deleted: %v", err)
 	}
-	if len(got) != 1 || got[0].PageID != rev2.PageID {
+	if len(got) != 1 || got[0].PageID != createNew.PageID {
 		t.Fatalf("Deleted after Restore: unexpected pages: %+v", got)
 	}
 	// Check invalid slug error cases.
