@@ -256,3 +256,99 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("Delete: got %v, want ErrInvalidAuthor", err)
 	}
 }
+
+// TestRestore checks page restoration, slug override, and error cases.
+func TestRestore(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	body := "# Blender\n"
+	rev1, err := r.Create("Blender", body, "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	rev2, err := r.Delete(rev1.PageID, rev1.RevHash, "bob")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	// Restore with stale parent fails with conflict.
+	_, err = r.Restore(rev1.PageID, rev1.RevHash, "", "bob")
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("Restore: got %v, want ErrConflict", err)
+	}
+	// Restore to original slug and check revision and page.
+	rev3, err := r.Restore(rev1.PageID, rev2.RevHash, "", "alice")
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if rev3.PageID != rev1.PageID ||
+		rev3.ParentHash != rev2.RevHash ||
+		rev3.Op != "restore" ||
+		rev3.Slug != "blender" ||
+		rev3.TextHash != rev1.TextHash ||
+		rev3.Author != "alice" {
+		t.Fatalf("Restore: unexpected revision: %+v", rev3)
+	}
+	if rev3.RevHash != rev3.Hash() {
+		t.Fatalf("Restore: RevHash = %q, want %q", rev3.RevHash, rev3.Hash())
+	}
+	p, err := r.Get("blender")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if p.PageID != rev1.PageID ||
+		p.Slug != "blender" ||
+		p.HeadRev != rev3.RevHash ||
+		p.TextHash != rev1.TextHash ||
+		p.Body != body ||
+		!p.UpdatedAt.Equal(rev3.Time) {
+		t.Fatalf("Get: unexpected page: %+v", p)
+	}
+	// Restore an active page fails.
+	_, err = r.Restore(rev1.PageID, rev3.RevHash, "", "alice")
+	if !errors.Is(err, ErrPageNotDeleted) {
+		t.Fatalf("Restore: got %v, want ErrPageNotDeleted", err)
+	}
+	// Restore to a new slug when original slug is taken.
+	rev4, err := r.Delete(rev1.PageID, rev3.RevHash, "bob")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	_, err = r.Create("Blender", "# New Blender\n", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	_, err = r.Restore(rev1.PageID, rev4.RevHash, "", "alice")
+	if !errors.Is(err, ErrPageExists) {
+		t.Fatalf("Restore: got %v, want ErrPageExists", err)
+	}
+	rev5, err := r.Restore(rev1.PageID, rev4.RevHash, "Mixer", "alice")
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if rev5.Slug != "mixer" || rev5.TextHash != rev1.TextHash {
+		t.Fatalf("Restore: unexpected revision: %+v", rev5)
+	}
+	p, err = r.Get("mixer")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if p.PageID != rev1.PageID || p.Slug != "mixer" || p.HeadRev != rev5.RevHash || p.Body != body {
+		t.Fatalf("Get: unexpected page: %+v", p)
+	}
+	// Check remaining error cases.
+	_, err = r.Restore("missing", rev5.RevHash, "", "alice")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("Restore: got %v, want ErrPageNotFound", err)
+	}
+	_, err = r.Restore(rev1.PageID, rev5.RevHash, "@bad", "alice")
+	if !errors.Is(err, ErrInvalidSlug) {
+		t.Fatalf("Restore: got %v, want ErrInvalidSlug", err)
+	}
+	_, err = r.Restore(rev1.PageID, rev5.RevHash, "", " ")
+	if !errors.Is(err, ErrInvalidAuthor) {
+		t.Fatalf("Restore: got %v, want ErrInvalidAuthor", err)
+	}
+}
