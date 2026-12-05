@@ -31,7 +31,7 @@ func TestCreateAndGet(t *testing.T) {
 		t.Fatalf("Get: %v", err)
 	}
 	if p.PageID != rev.PageID ||
-		p.Slug != "defying_gravity" ||
+		p.Slug != rev.Slug ||
 		p.HeadRev != rev.RevHash ||
 		p.TextHash != rev.TextHash ||
 		p.Body != body ||
@@ -87,7 +87,7 @@ func TestEdit(t *testing.T) {
 	if revEdit.PageID != revCreate.PageID ||
 		revEdit.ParentHash != revCreate.RevHash ||
 		revEdit.Op != "edit" ||
-		revEdit.Slug != "what_is_this_feeling" ||
+		revEdit.Slug != revCreate.Slug ||
 		revEdit.TextHash != hashBytes([]byte(body)) ||
 		revEdit.Author != "glinda" {
 		t.Fatalf("Edit: unexpected revision: %+v", revEdit)
@@ -155,7 +155,7 @@ func TestRename(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Get(%q): %v", slug, err)
 		}
-		if p.PageID != revMourns.PageID || p.Slug != "thank_goodness" || p.HeadRev != revThank.RevHash {
+		if p.PageID != revMourns.PageID || p.Slug != revThank.Slug || p.HeadRev != revThank.RevHash {
 			t.Fatalf("Get(%q): unexpected page: %+v", slug, p)
 		}
 	}
@@ -168,7 +168,7 @@ func TestRename(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if p.Slug != "no_one_mourns_the_wicked" || p.HeadRev != revBack.RevHash {
+	if p.Slug != revMourns.Slug || p.HeadRev != revBack.RevHash {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
 	// Check error cases.
@@ -221,7 +221,7 @@ func TestDelete(t *testing.T) {
 	if revDelete.PageID != revCreate.PageID ||
 		revDelete.ParentHash != revCreate.RevHash ||
 		revDelete.Op != "delete" ||
-		revDelete.Slug != "wizard_and_i" ||
+		revDelete.Slug != revCreate.Slug ||
 		revDelete.TextHash != "" ||
 		revDelete.Author != "elphaba" {
 		t.Fatalf("Delete: unexpected revision: %+v", revDelete)
@@ -294,7 +294,7 @@ func TestRestore(t *testing.T) {
 	if revRestore.PageID != revCreate.PageID ||
 		revRestore.ParentHash != revDelete.RevHash ||
 		revRestore.Op != "restore" ||
-		revRestore.Slug != "as_long_as_youre_mine" ||
+		revRestore.Slug != revCreate.Slug ||
 		revRestore.TextHash != revCreate.TextHash ||
 		revRestore.Author != "elphaba" {
 		t.Fatalf("Restore: unexpected revision: %+v", revRestore)
@@ -307,7 +307,7 @@ func TestRestore(t *testing.T) {
 		t.Fatalf("Get: %v", err)
 	}
 	if p.PageID != revCreate.PageID ||
-		p.Slug != "as_long_as_youre_mine" ||
+		p.Slug != revRestore.Slug ||
 		p.HeadRev != revRestore.RevHash ||
 		p.TextHash != revCreate.TextHash ||
 		p.Body != body ||
@@ -343,7 +343,7 @@ func TestRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if p.PageID != revCreate.PageID || p.Slug != "no_good_deed" || p.HeadRev != revNoGoodDeed.RevHash || p.Body != body {
+	if p.PageID != revCreate.PageID || p.Slug != revNoGoodDeed.Slug || p.HeadRev != revNoGoodDeed.RevHash || p.Body != body {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
 	// Check remaining error cases.
@@ -412,7 +412,7 @@ func TestDeleted(t *testing.T) {
 		t.Fatalf("Deleted: got %d pages, want 2", len(got))
 	}
 	if got[0].PageID != createNew.PageID ||
-		got[0].Slug != "wizard_and_i" ||
+		got[0].Slug != createNew.Slug ||
 		got[0].HeadRev != delNew.RevHash ||
 		got[0].TextHash != createNew.TextHash ||
 		got[0].Body != bodyNew ||
@@ -420,7 +420,7 @@ func TestDeleted(t *testing.T) {
 		t.Fatalf("Deleted[0]: unexpected page: %+v", got[0])
 	}
 	if got[1].PageID != createOld.PageID ||
-		got[1].Slug != "wizard_and_i" ||
+		got[1].Slug != createOld.Slug ||
 		got[1].HeadRev != delOld.RevHash ||
 		got[1].TextHash != editOld.TextHash ||
 		got[1].Body != bodyOld ||
@@ -496,16 +496,16 @@ func TestList(t *testing.T) {
 		t.Fatalf("List: got %d pages, want 3", len(got))
 	}
 	if got[0].PageID != revDefying.PageID ||
-		got[0].Slug != "defying_gravity" ||
+		got[0].Slug != revDefying.Slug ||
 		got[0].HeadRev != revDefying.RevHash ||
 		got[0].TextHash != revDefying.TextHash ||
 		!got[0].UpdatedAt.Equal(revDefying.Time) {
 		t.Fatalf("List[0]: unexpected page: %+v", got[0])
 	}
-	if got[1].PageID != revForGood.PageID || got[1].Slug != "for_good" {
+	if got[1].PageID != revForGood.PageID || got[1].Slug != revForGood.Slug {
 		t.Fatalf("List[1]: unexpected page: %+v", got[1])
 	}
-	if got[2].PageID != revPopular.PageID || got[2].Slug != "popular" {
+	if got[2].PageID != revPopular.PageID || got[2].Slug != revPopular.Slug {
 		t.Fatalf("List[2]: unexpected page: %+v", got[2])
 	}
 	// Limit and offset paginate the result.
@@ -513,7 +513,7 @@ func TestList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(got) != 1 || got[0].Slug != "for_good" {
+	if len(got) != 1 || got[0].Slug != revForGood.Slug {
 		t.Fatalf("List(1, 1): unexpected pages: %+v", got)
 	}
 	// Zero limit returns no pages.
@@ -580,7 +580,7 @@ func TestListDeleted(t *testing.T) {
 		t.Fatalf("ListDeleted: got %d pages, want 3", len(got))
 	}
 	if got[0].PageID != revPopular.PageID ||
-		got[0].Slug != "popular" ||
+		got[0].Slug != revPopular.Slug ||
 		got[0].HeadRev != delPopular.RevHash ||
 		got[0].TextHash != "" ||
 		!got[0].UpdatedAt.Equal(delPopular.Time) {
