@@ -38,7 +38,7 @@ type PageInfo struct {
 // It returns ErrInvalidSlug, ErrInvalidAuthor, or ErrPageExists on invalid
 // input or slug conflict.
 func (r *Repo) Create(slug, body, author string) (Revision, error) {
-	slug, err := NormalizeSlug(slug)
+	err := validateSlug(slug)
 	if err != nil {
 		return Revision{}, err
 	}
@@ -106,8 +106,8 @@ func (r *Repo) Create(slug, body, author string) (Revision, error) {
 // It returns ErrInvalidSlug or ErrPageNotFound if the slug is invalid or does
 // not exist.
 func (r *Repo) Get(slug string) (Page, error) {
-	// Normalize slug.
-	slug, err := NormalizeSlug(slug)
+	// Validate slug.
+	err := validateSlug(slug)
 	if err != nil {
 		return Page{}, err
 	}
@@ -225,7 +225,7 @@ func (r *Repo) Edit(pageID, parent, body, author string) (Revision, error) {
 // newSlug.
 func (r *Repo) Rename(pageID, parent, newSlug, author string) (Revision, error) {
 	// Validate input.
-	newSlug, err := NormalizeSlug(newSlug)
+	err := validateSlug(newSlug)
 	if err != nil {
 		return Revision{}, err
 	}
@@ -386,15 +386,14 @@ func (r *Repo) Delete(pageID, parent, author string) (Revision, error) {
 }
 
 // Restore restores a deleted page identified by pageID.
-// If slug is empty, it uses the page's last slug; otherwise it uses the
-// normalized slug.
+// If slug is empty, it uses the page's last slug; otherwise it uses the given
+// slug.
 // It returns ErrInvalidSlug, ErrInvalidAuthor, ErrPageNotFound,
 // ErrPageNotDeleted, ErrConflict, or ErrPageExists on failure.
 func (r *Repo) Restore(pageID, parent, slug, author string) (Revision, error) {
 	// Validate input.
 	if slug != "" {
-		var err error
-		slug, err = NormalizeSlug(slug)
+		err := validateSlug(slug)
 		if err != nil {
 			return Revision{}, err
 		}
@@ -495,8 +494,8 @@ func (r *Repo) Restore(pageID, parent, slug, author string) (Revision, error) {
 // before deletion in TextHash and Body.
 // It returns ErrInvalidSlug if slug is invalid.
 func (r *Repo) Deleted(slug string) ([]Page, error) {
-	// Normalize slug.
-	slug, err := NormalizeSlug(slug)
+	// Validate slug.
+	err := validateSlug(slug)
 	if err != nil {
 		return nil, err
 	}

@@ -13,7 +13,7 @@ func TestCreateAndGet(t *testing.T) {
 	}
 	defer r.Close()
 	body := "# Blender\n"
-	rev, err := r.Create("Blender", body, "alice")
+	rev, err := r.Create("blender", body, "alice")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -26,7 +26,7 @@ func TestCreateAndGet(t *testing.T) {
 	if rev.RevHash != rev.Hash() {
 		t.Fatalf("Create: RevHash = %q, want %q", rev.RevHash, rev.Hash())
 	}
-	p, err := r.Get(" BLENDER ")
+	p, err := r.Get("blender")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -46,6 +46,10 @@ func TestCreateAndGet(t *testing.T) {
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Create: got %v, want ErrInvalidSlug", err)
 	}
+	_, err = r.Create("Blender", body, "alice")
+	if !errors.Is(err, ErrInvalidSlug) {
+		t.Fatalf("Create: got %v, want ErrInvalidSlug", err)
+	}
 	_, err = r.Create("블렌더", body, " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Create: got %v, want ErrInvalidAuthor", err)
@@ -58,6 +62,10 @@ func TestCreateAndGet(t *testing.T) {
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Get: got %v, want ErrInvalidSlug", err)
 	}
+	_, err = r.Get("Blender")
+	if !errors.Is(err, ErrInvalidSlug) {
+		t.Fatalf("Get: got %v, want ErrInvalidSlug", err)
+	}
 }
 
 // TestEdit checks page updates and edit error cases.
@@ -67,7 +75,7 @@ func TestEdit(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
-	rev1, err := r.Create("Blender", "# Blender\n", "alice")
+	rev1, err := r.Create("blender", "# Blender\n", "alice")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -122,12 +130,12 @@ func TestRename(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
-	rev1, err := r.Create("Blender", "# Blender\n", "alice")
+	rev1, err := r.Create("blender", "# Blender\n", "alice")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	// Rename and check direct and redirect lookup.
-	rev2, err := r.Rename(rev1.PageID, rev1.RevHash, "Mixer", "bob")
+	rev2, err := r.Rename(rev1.PageID, rev1.RevHash, "mixer", "bob")
 	if err != nil {
 		t.Fatalf("Rename: %v", err)
 	}
@@ -201,7 +209,7 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
-	rev1, err := r.Create("Blender", "# Blender\n", "alice")
+	rev1, err := r.Create("blender", "# Blender\n", "alice")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -239,7 +247,7 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("Delete: got %v, want ErrPageNotFound", err)
 	}
 	// Reuse deleted slug and check error cases.
-	rev3, err := r.Create("Blender", "# New Blender\n", "alice")
+	rev3, err := r.Create("blender", "# New Blender\n", "alice")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -265,7 +273,7 @@ func TestRestore(t *testing.T) {
 	}
 	defer r.Close()
 	body := "# Blender\n"
-	rev1, err := r.Create("Blender", body, "alice")
+	rev1, err := r.Create("blender", body, "alice")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -316,7 +324,7 @@ func TestRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	_, err = r.Create("Blender", "# New Blender\n", "alice")
+	_, err = r.Create("blender", "# New Blender\n", "alice")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -324,7 +332,7 @@ func TestRestore(t *testing.T) {
 	if !errors.Is(err, ErrPageExists) {
 		t.Fatalf("Restore: got %v, want ErrPageExists", err)
 	}
-	rev5, err := r.Restore(rev1.PageID, rev4.RevHash, "Mixer", "alice")
+	rev5, err := r.Restore(rev1.PageID, rev4.RevHash, "mixer", "alice")
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
@@ -368,7 +376,7 @@ func TestDeleted(t *testing.T) {
 		t.Fatalf("Deleted: got %d pages, want 0", len(got))
 	}
 	// Create, edit, and delete first page.
-	rev1, err := r.Create("Blender", "# Blender 1\n", "alice")
+	rev1, err := r.Create("blender", "# Blender 1\n", "alice")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -396,7 +404,7 @@ func TestDeleted(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	// Verify newest-first ordering and pre-delete body retrieval.
-	got, err = r.Deleted(" BLENDER ")
+	got, err = r.Deleted("blender")
 	if err != nil {
 		t.Fatalf("Deleted: %v", err)
 	}
