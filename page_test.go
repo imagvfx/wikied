@@ -525,3 +525,87 @@ func TestList(t *testing.T) {
 		t.Fatalf("List(0, 0): got %d pages, want 0", len(got))
 	}
 }
+
+// TestListDeleted verifies listing deleted pages with ordering and pagination.
+func TestListDeleted(t *testing.T) {
+	dir := t.TempDir()
+	r, err := Init(dir)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	// Empty repository returns no pages.
+	got, err := r.ListDeleted(10, 0)
+	if err != nil {
+		t.Fatalf("ListDeleted: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("ListDeleted: got %d pages, want 0", len(got))
+	}
+	// Active page is excluded from ListDeleted.
+	_, err = r.Create("for_good", "# For Good\n", "glinda")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	revWizard, err := r.Create("wizard_and_i", "# The Wizard and I\n", "elphaba")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	delWizard, err := r.Delete(revWizard.PageID, revWizard.RevHash, "elphaba")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	revSomething, err := r.Create("something_bad", "# Something Bad\n", "dillamond")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	delSomething, err := r.Delete(revSomething.PageID, revSomething.RevHash, "morrible")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	revPopular, err := r.Create("popular", "# Popular\n", "glinda")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	delPopular, err := r.Delete(revPopular.PageID, revPopular.RevHash, "glinda")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	// Negative limit returns all deleted pages ordered newest-deleted first.
+	got, err = r.ListDeleted(-1, -1)
+	if err != nil {
+		t.Fatalf("ListDeleted: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("ListDeleted: got %d pages, want 3", len(got))
+	}
+	if got[0].PageID != revPopular.PageID ||
+		got[0].Slug != "popular" ||
+		got[0].HeadRev != delPopular.RevHash ||
+		got[0].TextHash != "" ||
+		!got[0].UpdatedAt.Equal(delPopular.Time) {
+		t.Fatalf("ListDeleted[0]: unexpected page: %+v", got[0])
+	}
+	if got[1].PageID != revSomething.PageID || got[1].HeadRev != delSomething.RevHash {
+		t.Fatalf("ListDeleted[1]: unexpected page: %+v", got[1])
+	}
+	if got[2].PageID != revWizard.PageID || got[2].HeadRev != delWizard.RevHash {
+		t.Fatalf("ListDeleted[2]: unexpected page: %+v", got[2])
+	}
+	// Limit and offset paginate the result.
+	got, err = r.ListDeleted(1, 1)
+	if err != nil {
+		t.Fatalf("ListDeleted: %v", err)
+	}
+	if len(got) != 1 || got[0].PageID != revSomething.PageID {
+		t.Fatalf("ListDeleted(1, 1): unexpected pages: %+v", got)
+	}
+	// Zero limit returns no pages.
+	got, err = r.ListDeleted(0, 0)
+	if err != nil {
+		t.Fatalf("ListDeleted: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("ListDeleted(0, 0): got %d pages, want 0", len(got))
+	}
+}
