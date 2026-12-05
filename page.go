@@ -575,3 +575,41 @@ func (r *Repo) List(limit, offset int) ([]PageInfo, error) {
 	}
 	return pages, nil
 }
+
+// ListDeleted returns deleted pages ordered from most recently deleted to
+// oldest.
+// Negative limit returns all rows, and negative offset is treated as zero.
+func (r *Repo) ListDeleted(limit, offset int) ([]PageInfo, error) {
+	rows, err := r.db.Query(
+		`SELECT p.page_id, p.slug, p.head_rev, p.text_hash, p.updated_at
+		 FROM pages p
+		 JOIN revisions hr ON hr.rev_hash = p.head_rev
+		 WHERE p.deleted = 1
+		 ORDER BY hr.seq DESC
+		 LIMIT ? OFFSET ?`,
+		limit, offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var pages []PageInfo
+	for rows.Next() {
+		var p PageInfo
+		var ts string
+		err = rows.Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &ts)
+		if err != nil {
+			return nil, err
+		}
+		p.UpdatedAt, err = time.Parse(time.RFC3339, ts)
+		if err != nil {
+			return nil, err
+		}
+		pages = append(pages, p)
+	}
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return pages, nil
+}
