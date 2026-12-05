@@ -24,6 +24,16 @@ type Page struct {
 	UpdatedAt time.Time
 }
 
+// PageInfo holds page metadata without the body text.
+// It is used by listing queries that do not need to load page content.
+type PageInfo struct {
+	PageID    string
+	Slug      string
+	HeadRev   string
+	TextHash  string
+	UpdatedAt time.Time
+}
+
 // Create creates a new page at slug with the given body and author.
 // It returns ErrInvalidSlug, ErrInvalidAuthor, or ErrPageExists on invalid
 // input or slug conflict.
