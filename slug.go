@@ -12,11 +12,11 @@ import (
 
 var ErrInvalidSlug = errors.New("invalid slug")
 
-// NormalizeSlug normalizes raw into a canonical page slug.
-// It applies Unicode NFC normalization, lowercases the path, trims extra
-// slashes, and merges spaces and underscores into a single "_".
-// It returns ErrInvalidSlug if the path is empty, contains control
-// characters (such as \n), "." or "..", or starts with "@".
+// NormalizeSlug normalizes raw into a canonical flat page slug.
+// It applies Unicode NFC normalization, lowercases the name, merges spaces and
+// underscores into a single "_", and trims leading or trailing "_".
+// It returns ErrInvalidSlug if the name is empty, contains "/" or control
+// characters, is "." or "..", or starts with "@".
 func NormalizeSlug(raw string) (string, error) {
 	if !utf8.ValidString(raw) {
 		return "", fmt.Errorf("%w: invalid utf-8", ErrInvalidSlug)
@@ -26,26 +26,22 @@ func NormalizeSlug(raw string) (string, error) {
 		if unicode.IsControl(r) {
 			return "", fmt.Errorf("%w: contains control character", ErrInvalidSlug)
 		}
-	}
-	var clean []string
-	for _, p := range strings.Split(s, "/") {
-		fields := strings.FieldsFunc(p, func(r rune) bool {
-			return unicode.IsSpace(r) || r == '_'
-		})
-		p = strings.Join(fields, "_")
-		if p == "" {
-			continue
+		if r == '/' {
+			return "", fmt.Errorf("%w: contains slash", ErrInvalidSlug)
 		}
-		if p == "." || p == ".." {
-			return "", fmt.Errorf("%w: . and .. are not allowed", ErrInvalidSlug)
-		}
-		clean = append(clean, p)
 	}
-	if len(clean) == 0 {
-		return "", fmt.Errorf("%w: empty path", ErrInvalidSlug)
+	fields := strings.FieldsFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || r == '_'
+	})
+	s = strings.Join(fields, "_")
+	if s == "" {
+		return "", fmt.Errorf("%w: empty", ErrInvalidSlug)
 	}
-	if strings.HasPrefix(clean[0], "@") {
+	if s == "." || s == ".." {
+		return "", fmt.Errorf("%w: . and .. are not allowed", ErrInvalidSlug)
+	}
+	if strings.HasPrefix(s, "@") {
 		return "", fmt.Errorf("%w: cannot start with @", ErrInvalidSlug)
 	}
-	return strings.Join(clean, "/"), nil
+	return s, nil
 }
