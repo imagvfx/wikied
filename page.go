@@ -540,3 +540,39 @@ func (r *Repo) Deleted(slug string) ([]Page, error) {
 	}
 	return pages, nil
 }
+
+// List returns active pages ordered by slug.
+// Negative limit returns all rows, and negative offset is treated as zero.
+func (r *Repo) List(limit, offset int) ([]PageInfo, error) {
+	rows, err := r.db.Query(
+		`SELECT page_id, slug, head_rev, text_hash, updated_at
+		 FROM pages
+		 WHERE deleted = 0
+		 ORDER BY slug ASC
+		 LIMIT ? OFFSET ?`,
+		limit, offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var pages []PageInfo
+	for rows.Next() {
+		var p PageInfo
+		var ts string
+		err = rows.Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &ts)
+		if err != nil {
+			return nil, err
+		}
+		p.UpdatedAt, err = time.Parse(time.RFC3339, ts)
+		if err != nil {
+			return nil, err
+		}
+		pages = append(pages, p)
+	}
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return pages, nil
+}
