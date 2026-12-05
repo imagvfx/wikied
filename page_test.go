@@ -352,3 +352,92 @@ func TestRestore(t *testing.T) {
 		t.Fatalf("Restore: got %v, want ErrInvalidAuthor", err)
 	}
 }
+
+// TestDeleted checks lookup of deleted pages by slug, ordering, and error cases.
+func TestDeleted(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	got, err := r.Deleted("blender")
+	if err != nil {
+		t.Fatalf("Deleted: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("Deleted: got %d pages, want 0", len(got))
+	}
+	// Create, edit, and delete first page.
+	rev1, err := r.Create("Blender", "# Blender 1\n", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	body1 := "# Blender 2\n"
+	edit1, err := r.Edit(rev1.PageID, rev1.RevHash, body1, "alice")
+	if err != nil {
+		t.Fatalf("Edit: %v", err)
+	}
+	del1, err := r.Delete(rev1.PageID, edit1.RevHash, "bob")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	// Create and delete second page at the same slug, plus an active third page.
+	body2 := "# Blender 3\n"
+	rev2, err := r.Create("blender", body2, "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	del2, err := r.Delete(rev2.PageID, rev2.RevHash, "bob")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	_, err = r.Create("blender", "# Active\n", "alice")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	// Verify newest-first ordering and pre-delete body retrieval.
+	got, err = r.Deleted(" BLENDER ")
+	if err != nil {
+		t.Fatalf("Deleted: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("Deleted: got %d pages, want 2", len(got))
+	}
+	if got[0].PageID != rev2.PageID ||
+		got[0].Slug != "blender" ||
+		got[0].HeadRev != del2.RevHash ||
+		got[0].TextHash != rev2.TextHash ||
+		got[0].Body != body2 ||
+		!got[0].UpdatedAt.Equal(del2.Time) {
+		t.Fatalf("Deleted[0]: unexpected page: %+v", got[0])
+	}
+	if got[1].PageID != rev1.PageID ||
+		got[1].Slug != "blender" ||
+		got[1].HeadRev != del1.RevHash ||
+		got[1].TextHash != edit1.TextHash ||
+		got[1].Body != body1 ||
+		!got[1].UpdatedAt.Equal(del1.Time) {
+		t.Fatalf("Deleted[1]: unexpected page: %+v", got[1])
+	}
+	// Restored page is no longer returned by Deleted.
+	_, err = r.Restore(got[1].PageID, got[1].HeadRev, "blender_old", "alice")
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	got, err = r.Deleted("blender")
+	if err != nil {
+		t.Fatalf("Deleted: %v", err)
+	}
+	if len(got) != 1 || got[0].PageID != rev2.PageID {
+		t.Fatalf("Deleted after Restore: unexpected pages: %+v", got)
+	}
+	// Check invalid slug error cases.
+	_, err = r.Deleted("")
+	if !errors.Is(err, ErrInvalidSlug) {
+		t.Fatalf("Deleted: got %v, want ErrInvalidSlug", err)
+	}
+	_, err = r.Deleted("a/b")
+	if !errors.Is(err, ErrInvalidSlug) {
+		t.Fatalf("Deleted: got %v, want ErrInvalidSlug", err)
+	}
+}
