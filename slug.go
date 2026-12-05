@@ -45,3 +45,16 @@ func NormalizeSlug(raw string) (string, error) {
 	}
 	return s, nil
 }
+
+// validateSlug checks that slug is already in canonical normalized form.
+// It returns ErrInvalidSlug if slug is invalid or not normalized.
+func validateSlug(slug string) error {
+	normalized, err := NormalizeSlug(slug)
+	if err != nil {
+		return err
+	}
+	if normalized != slug {
+		return fmt.Errorf("%w: not normalized", ErrInvalidSlug)
+	}
+	return nil
+}
