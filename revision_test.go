@@ -139,3 +139,63 @@ func TestRevision(t *testing.T) {
 		}
 	}
 }
+
+// TestText checks retrieving text bodies by hash, empty bodies, and missing text errors.
+func TestText(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	_, err = r.Text("sha256:missing")
+	if !errors.Is(err, ErrTextNotFound) {
+		t.Fatalf("Text(missing): got %v, want ErrTextNotFound", err)
+	}
+	_, err = r.Text("")
+	if !errors.Is(err, ErrTextNotFound) {
+		t.Fatalf("Text(empty hash): got %v, want ErrTextNotFound", err)
+	}
+	body1 := "# Defying Gravity\n"
+	revCreate, err := r.Create("defying_gravity", body1, "elphaba")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	body2 := "# Defying Gravity\n\nI'm flying high.\n"
+	revEdit, err := r.Edit(revCreate.PageID, revCreate.RevHash, body2, "elphaba")
+	if err != nil {
+		t.Fatalf("Edit: %v", err)
+	}
+	revDelete, err := r.Delete(revCreate.PageID, revEdit.RevHash, "elphaba")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	revEmpty, err := r.Create("something_bad", "", "dillamond")
+	if err != nil {
+		t.Fatalf("Create empty: %v", err)
+	}
+	got, err := r.Text(revCreate.TextHash)
+	if err != nil {
+		t.Fatalf("Text(create): %v", err)
+	}
+	if got != body1 {
+		t.Fatalf("Text(create): got %q, want %q", got, body1)
+	}
+	got, err = r.Text(revEdit.TextHash)
+	if err != nil {
+		t.Fatalf("Text(edit): %v", err)
+	}
+	if got != body2 {
+		t.Fatalf("Text(edit): got %q, want %q", got, body2)
+	}
+	got, err = r.Text(revEmpty.TextHash)
+	if err != nil {
+		t.Fatalf("Text(empty body): %v", err)
+	}
+	if got != "" {
+		t.Fatalf("Text(empty body): got %q, want empty", got)
+	}
+	_, err = r.Text(revDelete.TextHash)
+	if !errors.Is(err, ErrTextNotFound) {
+		t.Fatalf("Text(delete): got %v, want ErrTextNotFound", err)
+	}
+}
