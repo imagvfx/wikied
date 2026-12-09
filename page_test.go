@@ -35,6 +35,7 @@ func TestCreateAndGet(t *testing.T) {
 		p.HeadRev != rev.RevHash ||
 		p.TextHash != rev.TextHash ||
 		p.Body != body ||
+		p.Deleted ||
 		!p.UpdatedAt.Equal(rev.Time) {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
@@ -416,6 +417,7 @@ func TestDeleted(t *testing.T) {
 		got[0].HeadRev != delNew.RevHash ||
 		got[0].TextHash != createNew.TextHash ||
 		got[0].Body != bodyNew ||
+		!got[0].Deleted ||
 		!got[0].UpdatedAt.Equal(delNew.Time) {
 		t.Fatalf("Deleted[0]: unexpected page: %+v", got[0])
 	}
@@ -424,6 +426,7 @@ func TestDeleted(t *testing.T) {
 		got[1].HeadRev != delOld.RevHash ||
 		got[1].TextHash != editOld.TextHash ||
 		got[1].Body != bodyOld ||
+		!got[1].Deleted ||
 		!got[1].UpdatedAt.Equal(delOld.Time) {
 		t.Fatalf("Deleted[1]: unexpected page: %+v", got[1])
 	}
@@ -499,6 +502,7 @@ func TestList(t *testing.T) {
 		got[0].Slug != revDefying.Slug ||
 		got[0].HeadRev != revDefying.RevHash ||
 		got[0].TextHash != revDefying.TextHash ||
+		got[0].Deleted ||
 		!got[0].UpdatedAt.Equal(revDefying.Time) {
 		t.Fatalf("List[0]: unexpected page: %+v", got[0])
 	}
@@ -583,6 +587,7 @@ func TestListDeleted(t *testing.T) {
 		got[0].Slug != revPopular.Slug ||
 		got[0].HeadRev != delPopular.RevHash ||
 		got[0].TextHash != "" ||
+		!got[0].Deleted ||
 		!got[0].UpdatedAt.Equal(delPopular.Time) {
 		t.Fatalf("ListDeleted[0]: unexpected page: %+v", got[0])
 	}

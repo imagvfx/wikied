@@ -22,6 +22,7 @@ type Page struct {
 	HeadRev   string
 	TextHash  string
 	Body      string
+	Deleted   bool
 	UpdatedAt time.Time
 }
 
@@ -32,6 +33,7 @@ type PageInfo struct {
 	Slug      string
 	HeadRev   string
 	TextHash  string
+	Deleted   bool
 	UpdatedAt time.Time
 }
 
@@ -539,6 +541,7 @@ func (r *Repo) Deleted(slug string) ([]Page, error) {
 		if err != nil {
 			return nil, err
 		}
+		p.Deleted = true
 		p.UpdatedAt, err = time.Parse(time.RFC3339, ts)
 		if err != nil {
 			return nil, err
@@ -613,6 +616,7 @@ func (r *Repo) ListDeleted(limit, offset int) ([]PageInfo, error) {
 		if err != nil {
 			return nil, err
 		}
+		p.Deleted = true
 		p.UpdatedAt, err = time.Parse(time.RFC3339, ts)
 		if err != nil {
 			return nil, err
