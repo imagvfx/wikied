@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
-var ErrRevisionNotFound = errors.New("revision not found")
+var (
+	ErrRevisionNotFound = errors.New("revision not found")
+	ErrTextNotFound     = errors.New("text not found")
+)
 
 type Revision struct {
 	RevHash    string
@@ -114,4 +117,18 @@ func (r *Repo) Revision(revHash string) (Revision, error) {
 		return Revision{}, err
 	}
 	return rev, nil
+}
+
+// Text returns the body stored under textHash.
+// It returns ErrTextNotFound if no matching text exists.
+func (r *Repo) Text(textHash string) (string, error) {
+	var body string
+	err := r.db.QueryRow(`SELECT body FROM texts WHERE hash = ?`, textHash).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrTextNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return body, nil
 }
