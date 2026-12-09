@@ -230,3 +230,70 @@ func TestOpenBlob(t *testing.T) {
 		t.Fatalf("OpenBlob reopened data: got %q, want %q", got2, data)
 	}
 }
+
+// TestListBlobs checks blob listing order and pagination.
+func TestListBlobs(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	got, err := r.ListBlobs(-1, -1)
+	if err != nil {
+		t.Fatalf("ListBlobs empty: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("ListBlobs empty: got %d blobs, want 0", len(got))
+	}
+	b1, err := r.PutBlob(strings.NewReader("popular"), "popular.txt", "text/plain", "glinda")
+	if err != nil {
+		t.Fatalf("PutBlob 1: %v", err)
+	}
+	b2, err := r.PutBlob(strings.NewReader("wizard and i"), "wizard_and_i.txt", "text/plain", "elphaba")
+	if err != nil {
+		t.Fatalf("PutBlob 2: %v", err)
+	}
+	b3, err := r.PutBlob(strings.NewReader("dancing through life"), "dancing.txt", "text/plain", "fiyero")
+	if err != nil {
+		t.Fatalf("PutBlob 3: %v", err)
+	}
+	got, err = r.ListBlobs(-1, -1)
+	if err != nil {
+		t.Fatalf("ListBlobs all: %v", err)
+	}
+	want := []Blob{b3, b2, b1}
+	if len(got) != len(want) {
+		t.Fatalf("ListBlobs all: got %d blobs, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].Hash != want[i].Hash ||
+			got[i].MimeType != want[i].MimeType ||
+			got[i].Size != want[i].Size ||
+			got[i].Filename != want[i].Filename ||
+			got[i].Author != want[i].Author ||
+			!got[i].CreatedAt.Equal(want[i].CreatedAt) {
+			t.Fatalf("ListBlobs[%d]: got %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	got, err = r.ListBlobs(2, 1)
+	if err != nil {
+		t.Fatalf("ListBlobs(2, 1): %v", err)
+	}
+	if len(got) != 2 || got[0].Hash != b2.Hash || got[1].Hash != b1.Hash {
+		t.Fatalf("ListBlobs(2, 1): unexpected blobs: %+v", got)
+	}
+	got, err = r.ListBlobs(0, 0)
+	if err != nil {
+		t.Fatalf("ListBlobs(0, 0): %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("ListBlobs(0, 0): got %d blobs, want 0", len(got))
+	}
+	got, err = r.ListBlobs(10, 10)
+	if err != nil {
+		t.Fatalf("ListBlobs(10, 10): %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("ListBlobs(10, 10): got %d blobs, want 0", len(got))
+	}
+}

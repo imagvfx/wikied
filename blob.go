@@ -235,3 +235,38 @@ func (r *Repo) OpenBlob(hash string) (io.ReadCloser, error) {
 	}
 	return os.Open(path)
 }
+
+// ListBlobs returns blobs ordered from newest to oldest.
+// Negative limit returns all rows, and negative offset is treated as zero.
+func (r *Repo) ListBlobs(limit, offset int) ([]Blob, error) {
+	rows, err := r.db.Query(
+		`SELECT hash, mime_type, size, filename, author, created_at
+		 FROM blobs
+		 ORDER BY rowid DESC
+		 LIMIT ? OFFSET ?`,
+		limit, offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var blobs []Blob
+	for rows.Next() {
+		var b Blob
+		var ts string
+		err = rows.Scan(&b.Hash, &b.MimeType, &b.Size, &b.Filename, &b.Author, &ts)
+		if err != nil {
+			return nil, err
+		}
+		b.CreatedAt, err = time.Parse(time.RFC3339, ts)
+		if err != nil {
+			return nil, err
+		}
+		blobs = append(blobs, b)
+	}
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return blobs, nil
+}
