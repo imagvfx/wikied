@@ -19,6 +19,7 @@ import (
 var (
 	ErrBlobNotFound    = fmt.Errorf("blob %w", ErrNotFound)
 	ErrInvalidFilename = fmt.Errorf("%w filename", ErrInvalid)
+	ErrInvalidHash     = fmt.Errorf("%w hash", ErrInvalid)
 )
 
 type Blob struct {
@@ -200,4 +201,37 @@ func (r *Repo) Blob(hash string) (Blob, error) {
 		return Blob{}, err
 	}
 	return b, nil
+}
+
+// blobPath validates hash as a sha256 digest and returns its on-disk path.
+func (r *Repo) blobPath(hash string) (string, error) {
+	hexPart, ok := strings.CutPrefix(hash, "sha256:")
+	if !ok || len(hexPart) != 64 {
+		return "", ErrInvalidHash
+	}
+	for i := 0; i < len(hexPart); i++ {
+		c := hexPart[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return "", ErrInvalidHash
+		}
+	}
+	return filepath.Join(r.root, "blobs", "sha256", hexPart[:2], hexPart), nil
+}
+
+// OpenBlob opens the blob content identified by hash for streaming reads.
+// It returns ErrInvalidHash or ErrBlobNotFound if hash is invalid or missing.
+func (r *Repo) OpenBlob(hash string) (io.ReadCloser, error) {
+	path, err := r.blobPath(hash)
+	if err != nil {
+		return nil, err
+	}
+	var exists int
+	err = r.db.QueryRow(`SELECT 1 FROM blobs WHERE hash = ?`, hash).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrBlobNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return os.Open(path)
 }

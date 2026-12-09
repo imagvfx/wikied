@@ -67,6 +67,7 @@ func TestErrorWrapping(t *testing.T) {
 		{ErrInvalidSlug, ErrInvalid, "invalid slug"},
 		{ErrInvalidAuthor, ErrInvalid, "invalid author"},
 		{ErrInvalidFilename, ErrInvalid, "invalid filename"},
+		{ErrInvalidHash, ErrInvalid, "invalid hash"},
 	}
 	for _, tc := range cases {
 		if !errors.Is(tc.err, tc.base) {

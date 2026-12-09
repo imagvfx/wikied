@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,5 +163,70 @@ func TestBlob(t *testing.T) {
 		got.Author != want.Author ||
 		!got.CreatedAt.Equal(want.CreatedAt) {
 		t.Fatalf("Blob: got %+v, want %+v", got, want)
+	}
+}
+
+// TestOpenBlob checks opening blobs, hash validation, missing errors, and reopening.
+func TestOpenBlob(t *testing.T) {
+	dir := t.TempDir()
+	r, err := Init(dir)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	invalidHashes := []string{
+		"",
+		"missing",
+		"md5:" + strings.Repeat("a", 32),
+		"sha256:short",
+		"sha256:" + strings.Repeat("A", 64),
+		"sha256:../etc/passwd",
+	}
+	for _, h := range invalidHashes {
+		_, err = r.OpenBlob(h)
+		if !errors.Is(err, ErrInvalidHash) {
+			t.Errorf("OpenBlob(%q): got %v, want ErrInvalidHash", h, err)
+		}
+	}
+	_, err = r.OpenBlob("sha256:" + strings.Repeat("0", 64))
+	if !errors.Is(err, ErrBlobNotFound) {
+		t.Fatalf("OpenBlob(missing): got %v, want ErrBlobNotFound", err)
+	}
+	data := []byte("Something has changed within me.\n")
+	b, err := r.PutBlob(bytes.NewReader(data), "elphaba_spell.txt", "", "elphaba")
+	if err != nil {
+		t.Fatalf("PutBlob: %v", err)
+	}
+	rc, err := r.OpenBlob(b.Hash)
+	if err != nil {
+		t.Fatalf("OpenBlob: %v", err)
+	}
+	got, err := io.ReadAll(rc)
+	rc.Close()
+	if err != nil {
+		t.Fatalf("ReadAll: %v", err)
+	}
+	if !bytes.Equal(got, data) {
+		t.Fatalf("OpenBlob data: got %q, want %q", got, data)
+	}
+	err = r.Close()
+	if err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	r2, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r2.Close()
+	rc2, err := r2.OpenBlob(b.Hash)
+	if err != nil {
+		t.Fatalf("OpenBlob reopened: %v", err)
+	}
+	got2, err := io.ReadAll(rc2)
+	rc2.Close()
+	if err != nil {
+		t.Fatalf("ReadAll reopened: %v", err)
+	}
+	if !bytes.Equal(got2, data) {
+		t.Fatalf("OpenBlob reopened data: got %q, want %q", got2, data)
 	}
 }
