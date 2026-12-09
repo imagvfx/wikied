@@ -1,7 +1,6 @@
 package wikied
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -10,7 +9,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-var ErrInvalidSlug = errors.New("invalid slug")
+var ErrInvalidSlug = fmt.Errorf("%w slug", ErrInvalid)
 
 // NormalizeSlug normalizes raw into a canonical flat page slug.
 // It applies Unicode NFC normalization, lowercases the name, merges spaces and

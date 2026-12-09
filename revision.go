@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	ErrRevisionNotFound = errors.New("revision not found")
-	ErrTextNotFound     = errors.New("text not found")
+	ErrRevisionNotFound = fmt.Errorf("revision %w", ErrNotFound)
+	ErrTextNotFound     = fmt.Errorf("text %w", ErrNotFound)
 )
 
 type Revision struct {

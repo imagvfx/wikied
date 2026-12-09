@@ -3,13 +3,14 @@ package wikied
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 	"uuid"
 )
 
 var (
-	ErrPageExists     = errors.New("page already exists")
-	ErrPageNotFound   = errors.New("page not found")
+	ErrPageExists     = fmt.Errorf("page %w", ErrExists)
+	ErrPageNotFound   = fmt.Errorf("page %w", ErrNotFound)
 	ErrPageNotDeleted = errors.New("page is not deleted")
 	ErrConflict       = errors.New("revision conflict")
 	ErrNoChange       = errors.New("no change")

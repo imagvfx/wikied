@@ -1,14 +1,13 @@
 package wikied
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
-var ErrInvalidAuthor = errors.New("invalid author")
+var ErrInvalidAuthor = fmt.Errorf("%w author", ErrInvalid)
 
 // validateAuthor checks that author is valid UTF-8, non-empty, has no
 // leading or trailing whitespace, and contains no control characters.

@@ -10,7 +10,12 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-var ErrRepoExists = errors.New("repository already exists")
+var (
+	ErrNotFound   = errors.New("not found")
+	ErrExists     = errors.New("already exists")
+	ErrInvalid    = errors.New("invalid")
+	ErrRepoExists = fmt.Errorf("repository %w", ErrExists)
+)
 
 type Repo struct {
 	db *sql.DB
