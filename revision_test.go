@@ -94,3 +94,48 @@ func TestHistory(t *testing.T) {
 		t.Fatalf("History(10, 10): got %d revisions, want 0", len(got))
 	}
 }
+
+// TestRevision checks retrieving individual revisions by hash and missing revision errors.
+func TestRevision(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	_, err = r.Revision("sha256:missing")
+	if !errors.Is(err, ErrRevisionNotFound) {
+		t.Fatalf("Revision(missing): got %v, want ErrRevisionNotFound", err)
+	}
+	_, err = r.Revision("")
+	if !errors.Is(err, ErrRevisionNotFound) {
+		t.Fatalf("Revision(empty): got %v, want ErrRevisionNotFound", err)
+	}
+	revCreate, err := r.Create("for_good", "# For Good\n", "glinda")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	revEdit, err := r.Edit(revCreate.PageID, revCreate.RevHash, "# For Good\n\nI have been changed for good.\n", "elphaba")
+	if err != nil {
+		t.Fatalf("Edit: %v", err)
+	}
+	revDelete, err := r.Delete(revCreate.PageID, revEdit.RevHash, "elphaba")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	for _, want := range []Revision{revCreate, revEdit, revDelete} {
+		got, err := r.Revision(want.RevHash)
+		if err != nil {
+			t.Fatalf("Revision(%s): %v", want.Op, err)
+		}
+		if got.RevHash != want.RevHash ||
+			got.PageID != want.PageID ||
+			got.ParentHash != want.ParentHash ||
+			got.Op != want.Op ||
+			got.Slug != want.Slug ||
+			got.TextHash != want.TextHash ||
+			got.Author != want.Author ||
+			!got.Time.Equal(want.Time) {
+			t.Fatalf("Revision(%s): got %+v, want %+v", want.Op, got, want)
+		}
+	}
+}
