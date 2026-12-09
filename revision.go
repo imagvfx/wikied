@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+var ErrRevisionNotFound = errors.New("revision not found")
+
 type Revision struct {
 	RevHash    string
 	PageID     string
@@ -88,4 +90,28 @@ func (r *Repo) History(pageID string, limit, offset int) ([]Revision, error) {
 		return nil, err
 	}
 	return revs, nil
+}
+
+// Revision returns the revision identified by revHash.
+// It returns ErrRevisionNotFound if no matching revision exists.
+func (r *Repo) Revision(revHash string) (Revision, error) {
+	var rev Revision
+	var ts string
+	err := r.db.QueryRow(
+		`SELECT rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at
+		 FROM revisions
+		 WHERE rev_hash = ?`,
+		revHash,
+	).Scan(&rev.RevHash, &rev.PageID, &rev.ParentHash, &rev.Op, &rev.Slug, &rev.TextHash, &rev.Author, &ts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Revision{}, ErrRevisionNotFound
+	}
+	if err != nil {
+		return Revision{}, err
+	}
+	rev.Time, err = time.Parse(time.RFC3339, ts)
+	if err != nil {
+		return Revision{}, err
+	}
+	return rev, nil
 }
