@@ -7,6 +7,7 @@
 ├── wiki.db          # documents and metadata (SQLite)
 ├── blobs/
 │   └── sha256/      # binary files grouped by hash algorithm
+│       └── <ab>/    # 2-char prefix subdirectories
 └── tmp/             # temp files for atomic writes
 ```
 
@@ -26,8 +27,9 @@
 - `create`, `edit`, `rename`, `delete`, and `restore` are all saved in the
   revision history, so other tables (`pages`, `redirects`, links, search)
   can be rebuilt from it at any time.
-- Binary files are saved in a shared `blobs/` folder by hash and linked from
-  page text. Unused files can be removed later with GC.
+- Binary files are saved in a shared `blobs/` folder under `<algo>/<ab>/<hex>`
+  by content hash and linked from page text. Unused files can be removed later
+  with GC.
 
 ## Revision Format
 
