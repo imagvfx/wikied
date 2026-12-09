@@ -1,9 +1,7 @@
 package wikied
 
 import (
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -25,12 +23,6 @@ type Revision struct {
 	Time       time.Time
 }
 
-// hashBytes returns the algorithm-prefixed SHA-256 hash of data.
-func hashBytes(data []byte) string {
-	sum := sha256.Sum256(data)
-	return "sha256:" + hex.EncodeToString(sum[:])
-}
-
 // format returns the fixed plain-text representation of r used for hashing.
 func (r Revision) format() string {
 	return fmt.Sprintf(
@@ -47,7 +39,7 @@ func (r Revision) format() string {
 
 // Hash computes the algorithm-prefixed SHA-256 hash of r.
 func (r Revision) Hash() string {
-	return hashBytes([]byte(r.format()))
+	return digestBytes([]byte(r.format())).String()
 }
 
 // History returns revisions of a page ordered from newest to oldest.

@@ -40,7 +40,7 @@ func Init(dir string) (r *Repo, err error) {
 		}
 	}()
 	for _, sub := range []string{
-		filepath.Join(root, "blobs", "sha256"),
+		filepath.Join(root, "blobs", defaultDigestAlgo),
 		filepath.Join(root, "tmp"),
 	} {
 		err = os.MkdirAll(sub, 0755)

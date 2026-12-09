@@ -20,7 +20,7 @@ func TestCreateAndGet(t *testing.T) {
 	if rev.PageID == "" ||
 		rev.Op != "create" ||
 		rev.Slug != "defying_gravity" ||
-		rev.TextHash != hashBytes([]byte(body)) {
+		rev.TextHash != digestBytes([]byte(body)).String() {
 		t.Fatalf("Create: unexpected revision: %+v", rev)
 	}
 	if rev.RevHash != rev.Hash() {
@@ -88,7 +88,7 @@ func TestEdit(t *testing.T) {
 		revEdit.ParentHash != revCreate.RevHash ||
 		revEdit.Op != "edit" ||
 		revEdit.Slug != revCreate.Slug ||
-		revEdit.TextHash != hashBytes([]byte(body)) ||
+		revEdit.TextHash != digestBytes([]byte(body)).String() ||
 		revEdit.Author != "glinda" {
 		t.Fatalf("Edit: unexpected revision: %+v", revEdit)
 	}

@@ -55,7 +55,7 @@ func (r *Repo) Create(slug, body, author string) (Revision, error) {
 		PageID:   uuid.NewV7().String(),
 		Op:       "create",
 		Slug:     slug,
-		TextHash: hashBytes([]byte(body)),
+		TextHash: digestBytes([]byte(body)).String(),
 		Author:   author,
 		Time:     now,
 	}
@@ -185,7 +185,7 @@ func (r *Repo) Edit(pageID, parent, body, author string) (Revision, error) {
 	if headRev != parent {
 		return Revision{}, ErrConflict
 	}
-	textHash := hashBytes([]byte(body))
+	textHash := digestBytes([]byte(body)).String()
 	if textHash == curTextHash {
 		return Revision{}, ErrNoChange
 	}

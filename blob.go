@@ -1,9 +1,7 @@
 package wikied
 
 import (
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -82,7 +80,7 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 			os.Remove(tmpPath)
 		}
 	}()
-	h := sha256.New()
+	h := newDigester()
 	w := io.MultiWriter(tmp, h)
 	var size int64
 	if mimeType == "" {
@@ -120,7 +118,8 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 	if err != nil {
 		return Blob{}, err
 	}
-	hash := "sha256:" + hex.EncodeToString(h.Sum(nil))
+	d := h.digest()
+	hash := d.String()
 	// Begin transaction and check for existing blob.
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -144,10 +143,7 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 		return Blob{}, err
 	}
 	// Move blob to final path.
-	dst, err := r.blobPath(hash)
-	if err != nil {
-		return Blob{}, err
-	}
+	dst := r.blobPath(d)
 	err = os.MkdirAll(filepath.Dir(dst), 0755)
 	if err != nil {
 		return Blob{}, err
@@ -210,25 +206,15 @@ func (r *Repo) Blob(hash string) (Blob, error) {
 	return b, nil
 }
 
-// blobPath validates hash as a sha256 digest and returns its on-disk path.
-func (r *Repo) blobPath(hash string) (string, error) {
-	hexPart, ok := strings.CutPrefix(hash, "sha256:")
-	if !ok || len(hexPart) != 64 {
-		return "", ErrInvalidHash
-	}
-	for i := 0; i < len(hexPart); i++ {
-		c := hexPart[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return "", ErrInvalidHash
-		}
-	}
-	return filepath.Join(r.root, "blobs", "sha256", hexPart[:2], hexPart), nil
+// blobPath returns the on-disk path for d.
+func (r *Repo) blobPath(d digest) string {
+	return filepath.Join(r.root, "blobs", d.relPath())
 }
 
 // OpenBlob opens the blob content identified by hash for streaming reads.
 // It returns ErrInvalidHash or ErrBlobNotFound if hash is invalid or missing.
 func (r *Repo) OpenBlob(hash string) (io.ReadCloser, error) {
-	path, err := r.blobPath(hash)
+	d, err := parseDigest(hash)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +226,7 @@ func (r *Repo) OpenBlob(hash string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	return os.Open(path)
+	return os.Open(r.blobPath(d))
 }
 
 // ListBlobs returns blobs ordered from newest to oldest.
