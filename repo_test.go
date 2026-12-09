@@ -51,3 +51,35 @@ func TestInitAndOpen(t *testing.T) {
 		t.Fatalf("Close reopened repo: %v", err)
 	}
 }
+
+func TestErrorWrapping(t *testing.T) {
+	cases := []struct {
+		err  error
+		base error
+		msg  string
+	}{
+		{ErrPageNotFound, ErrNotFound, "page not found"},
+		{ErrRevisionNotFound, ErrNotFound, "revision not found"},
+		{ErrTextNotFound, ErrNotFound, "text not found"},
+		{ErrRepoExists, ErrExists, "repository already exists"},
+		{ErrPageExists, ErrExists, "page already exists"},
+		{ErrInvalidSlug, ErrInvalid, "invalid slug"},
+		{ErrInvalidAuthor, ErrInvalid, "invalid author"},
+	}
+	for _, tc := range cases {
+		if !errors.Is(tc.err, tc.base) {
+			t.Errorf("%v does not match %v", tc.err, tc.base)
+		}
+		if tc.err.Error() != tc.msg {
+			t.Errorf("got %q, want %q", tc.err.Error(), tc.msg)
+		}
+	}
+	_, err := NormalizeSlug("")
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("NormalizeSlug empty: got %v, want ErrInvalid", err)
+	}
+	err = validateAuthor("")
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("validateAuthor empty: got %v, want ErrInvalid", err)
+	}
+}
