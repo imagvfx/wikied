@@ -18,7 +18,8 @@ var (
 )
 
 type Repo struct {
-	db *sql.DB
+	root string
+	db   *sql.DB
 }
 
 // Init creates a new .wikied repository under dir and opens it.
@@ -61,7 +62,8 @@ func Init(dir string) (r *Repo, err error) {
 // Open opens an existing .wikied repository under dir.
 // It enables WAL mode, foreign keys, busy timeout, and immediate transactions.
 func Open(dir string) (*Repo, error) {
-	dbPath := filepath.Join(dir, ".wikied", "wiki.db")
+	root := filepath.Join(dir, ".wikied")
+	dbPath := filepath.Join(root, "wiki.db")
 	dsn := fmt.Sprintf(
 		"file:%s?_journal_mode=WAL&_busy_timeout=15000&_foreign_keys=on&_txlock=immediate",
 		dbPath,
@@ -74,7 +76,7 @@ func Open(dir string) (*Repo, error) {
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	return &Repo{db: db}, nil
+	return &Repo{root: root, db: db}, nil
 }
 
 // Close closes the repository database connection.

@@ -1,0 +1,178 @@
+package wikied
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+var ErrInvalidFilename = fmt.Errorf("%w filename", ErrInvalid)
+
+type Blob struct {
+	Hash      string
+	MimeType  string
+	Size      int64
+	Filename  string
+	Author    string
+	CreatedAt time.Time
+}
+
+// validateFilename checks that name is valid UTF-8, non-empty, has no leading
+// or trailing whitespace, is not "." or "..", and contains no path separators
+// or control characters.
+func validateFilename(name string) error {
+	if !utf8.ValidString(name) {
+		return fmt.Errorf("%w: invalid utf-8", ErrInvalidFilename)
+	}
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("%w: empty", ErrInvalidFilename)
+	}
+	if strings.TrimSpace(name) != name {
+		return fmt.Errorf("%w: leading or trailing whitespace", ErrInvalidFilename)
+	}
+	if name == "." || name == ".." {
+		return fmt.Errorf("%w: . and .. are not allowed", ErrInvalidFilename)
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return fmt.Errorf("%w: contains control character", ErrInvalidFilename)
+		}
+		if r == '/' || r == '\\' {
+			return fmt.Errorf("%w: contains path separator", ErrInvalidFilename)
+		}
+	}
+	return nil
+}
+
+// PutBlob stores a binary blob from src with metadata and returns the stored Blob.
+// If mimeType is empty, it detects the content type from the first 512 bytes.
+// If a blob with the same hash already exists, it returns the existing Blob.
+func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, error) {
+	err := validateFilename(filename)
+	if err != nil {
+		return Blob{}, err
+	}
+	err = validateAuthor(author)
+	if err != nil {
+		return Blob{}, err
+	}
+	tmp, err := os.CreateTemp(filepath.Join(r.root, "tmp"), "blob-*")
+	if err != nil {
+		return Blob{}, err
+	}
+	tmpPath := tmp.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			os.Remove(tmpPath)
+		}
+	}()
+	h := sha256.New()
+	w := io.MultiWriter(tmp, h)
+	var size int64
+	if mimeType == "" {
+		buf := make([]byte, 512)
+		var n int
+		n, err = io.ReadFull(src, buf)
+		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+			tmp.Close()
+			return Blob{}, err
+		}
+		mimeType = http.DetectContentType(buf[:n])
+		if n > 0 {
+			var wn int
+			wn, err = w.Write(buf[:n])
+			size += int64(wn)
+			if err != nil {
+				tmp.Close()
+				return Blob{}, err
+			}
+		}
+	}
+	copied, err := io.Copy(w, src)
+	size += copied
+	if err != nil {
+		tmp.Close()
+		return Blob{}, err
+	}
+	err = tmp.Sync()
+	if err != nil {
+		tmp.Close()
+		return Blob{}, err
+	}
+	err = tmp.Close()
+	if err != nil {
+		return Blob{}, err
+	}
+	hexHash := hex.EncodeToString(h.Sum(nil))
+	hash := "sha256:" + hexHash
+	tx, err := r.db.Begin()
+	if err != nil {
+		return Blob{}, err
+	}
+	defer tx.Rollback()
+	var existing Blob
+	var ts string
+	err = tx.QueryRow(
+		`SELECT hash, mime_type, size, filename, author, created_at FROM blobs WHERE hash = ?`,
+		hash,
+	).Scan(&existing.Hash, &existing.MimeType, &existing.Size, &existing.Filename, &existing.Author, &ts)
+	if err == nil {
+		existing.CreatedAt, err = time.Parse(time.RFC3339, ts)
+		if err != nil {
+			return Blob{}, err
+		}
+		return existing, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return Blob{}, err
+	}
+	dst := filepath.Join(r.root, "blobs", "sha256", hexHash[:2], hexHash)
+	err = os.MkdirAll(filepath.Dir(dst), 0755)
+	if err != nil {
+		return Blob{}, err
+	}
+	err = os.Rename(tmpPath, dst)
+	if err != nil {
+		return Blob{}, err
+	}
+	cleanupTmp = false
+	committed := false
+	defer func() {
+		if !committed {
+			os.Remove(dst)
+		}
+	}()
+	now := time.Now().UTC().Truncate(time.Second)
+	ts = now.Format(time.RFC3339)
+	_, err = tx.Exec(
+		`INSERT INTO blobs (hash, mime_type, size, filename, author, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		hash, mimeType, size, filename, author, ts,
+	)
+	if err != nil {
+		return Blob{}, err
+	}
+	err = tx.Commit()
+	if err != nil {
+		return Blob{}, err
+	}
+	committed = true
+	return Blob{
+		Hash:      hash,
+		MimeType:  mimeType,
+		Size:      size,
+		Filename:  filename,
+		Author:    author,
+		CreatedAt: now,
+	}, nil
+}

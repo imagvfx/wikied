@@ -65,6 +65,7 @@ func TestErrorWrapping(t *testing.T) {
 		{ErrPageExists, ErrExists, "page already exists"},
 		{ErrInvalidSlug, ErrInvalid, "invalid slug"},
 		{ErrInvalidAuthor, ErrInvalid, "invalid author"},
+		{ErrInvalidFilename, ErrInvalid, "invalid filename"},
 	}
 	for _, tc := range cases {
 		if !errors.Is(tc.err, tc.base) {
