@@ -54,6 +54,7 @@ func (r Revision) Hash() string {
 // Negative limit returns all rows, and negative offset is treated as zero.
 // It returns ErrPageNotFound if the page does not exist.
 func (r *Repo) History(pageID string, limit, offset int) ([]Revision, error) {
+	// Check that the page exists.
 	var exists int
 	err := r.db.QueryRow(`SELECT 1 FROM pages WHERE page_id = ?`, pageID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -62,6 +63,7 @@ func (r *Repo) History(pageID string, limit, offset int) ([]Revision, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Query page revisions.
 	rows, err := r.db.Query(
 		`SELECT rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at
 		 FROM revisions

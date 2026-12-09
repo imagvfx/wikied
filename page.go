@@ -39,6 +39,7 @@ type PageInfo struct {
 // It returns ErrInvalidSlug, ErrInvalidAuthor, or ErrPageExists on invalid
 // input or slug conflict.
 func (r *Repo) Create(slug, body, author string) (Revision, error) {
+	// Validate input.
 	err := validateSlug(slug)
 	if err != nil {
 		return Revision{}, err
@@ -47,6 +48,7 @@ func (r *Repo) Create(slug, body, author string) (Revision, error) {
 	if err != nil {
 		return Revision{}, err
 	}
+	// Build initial revision.
 	now := time.Now().UTC().Truncate(time.Second)
 	ts := now.Format(time.RFC3339)
 	rev := Revision{
@@ -58,6 +60,7 @@ func (r *Repo) Create(slug, body, author string) (Revision, error) {
 		Time:     now,
 	}
 	rev.RevHash = rev.Hash()
+	// Begin transaction and check slug conflict.
 	tx, err := r.db.Begin()
 	if err != nil {
 		return Revision{}, err
@@ -71,6 +74,7 @@ func (r *Repo) Create(slug, body, author string) (Revision, error) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Revision{}, err
 	}
+	// Store text, revision, and page.
 	_, err = tx.Exec(
 		`INSERT OR IGNORE INTO texts (hash, body, size) VALUES (?, ?, ?)`,
 		rev.TextHash, body, len(body),
@@ -96,6 +100,7 @@ func (r *Repo) Create(slug, body, author string) (Revision, error) {
 	if err != nil {
 		return Revision{}, err
 	}
+	// Commit transaction.
 	err = tx.Commit()
 	if err != nil {
 		return Revision{}, err
@@ -150,15 +155,18 @@ func (r *Repo) Get(slug string) (Page, error) {
 // It returns ErrInvalidAuthor, ErrPageNotFound, ErrConflict, or ErrNoChange on
 // failure.
 func (r *Repo) Edit(pageID, parent, body, author string) (Revision, error) {
+	// Validate input.
 	err := validateAuthor(author)
 	if err != nil {
 		return Revision{}, err
 	}
+	// Begin transaction.
 	tx, err := r.db.Begin()
 	if err != nil {
 		return Revision{}, err
 	}
 	defer tx.Rollback()
+	// Load and check current page.
 	var slug, headRev, curTextHash string
 	var deleted int
 	err = tx.QueryRow(
@@ -181,6 +189,7 @@ func (r *Repo) Edit(pageID, parent, body, author string) (Revision, error) {
 	if textHash == curTextHash {
 		return Revision{}, ErrNoChange
 	}
+	// Build and store revision.
 	now := time.Now().UTC().Truncate(time.Second)
 	ts := now.Format(time.RFC3339)
 	rev := Revision{
@@ -207,6 +216,7 @@ func (r *Repo) Edit(pageID, parent, body, author string) (Revision, error) {
 	if err != nil {
 		return Revision{}, err
 	}
+	// Update page.
 	_, err = tx.Exec(
 		`UPDATE pages SET head_rev = ?, text_hash = ?, updated_at = ? WHERE page_id = ?`,
 		rev.RevHash, rev.TextHash, ts, pageID,
@@ -214,6 +224,7 @@ func (r *Repo) Edit(pageID, parent, body, author string) (Revision, error) {
 	if err != nil {
 		return Revision{}, err
 	}
+	// Commit transaction.
 	err = tx.Commit()
 	if err != nil {
 		return Revision{}, err

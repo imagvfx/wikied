@@ -62,6 +62,7 @@ func validateFilename(name string) error {
 // If mimeType is empty, it detects the content type from the first 512 bytes.
 // If a blob with the same hash already exists, it returns the existing Blob.
 func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, error) {
+	// Validate input.
 	err := validateFilename(filename)
 	if err != nil {
 		return Blob{}, err
@@ -70,6 +71,7 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 	if err != nil {
 		return Blob{}, err
 	}
+	// Write to temp file while hashing and detecting MIME type.
 	tmp, err := os.CreateTemp(filepath.Join(r.root, "tmp"), "blob-*")
 	if err != nil {
 		return Blob{}, err
@@ -109,6 +111,7 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 		tmp.Close()
 		return Blob{}, err
 	}
+	// Flush and close temp file.
 	err = tmp.Sync()
 	if err != nil {
 		tmp.Close()
@@ -120,6 +123,7 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 	}
 	hexHash := hex.EncodeToString(h.Sum(nil))
 	hash := "sha256:" + hexHash
+	// Begin transaction and check for existing blob.
 	tx, err := r.db.Begin()
 	if err != nil {
 		return Blob{}, err
@@ -141,6 +145,7 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Blob{}, err
 	}
+	// Move blob to final path.
 	dst := filepath.Join(r.root, "blobs", "sha256", hexHash[:2], hexHash)
 	err = os.MkdirAll(filepath.Dir(dst), 0755)
 	if err != nil {
@@ -157,6 +162,7 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 			os.Remove(dst)
 		}
 	}()
+	// Record metadata and commit.
 	now := time.Now().UTC().Truncate(time.Second)
 	ts = now.Format(time.RFC3339)
 	_, err = tx.Exec(
