@@ -61,6 +61,7 @@ func TestErrorWrapping(t *testing.T) {
 		{ErrPageNotFound, ErrNotFound, "page not found"},
 		{ErrRevisionNotFound, ErrNotFound, "revision not found"},
 		{ErrTextNotFound, ErrNotFound, "text not found"},
+		{ErrBlobNotFound, ErrNotFound, "blob not found"},
 		{ErrRepoExists, ErrExists, "repository already exists"},
 		{ErrPageExists, ErrExists, "page already exists"},
 		{ErrInvalidSlug, ErrInvalid, "invalid slug"},

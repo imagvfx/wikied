@@ -130,3 +130,37 @@ type errReader struct{}
 func (errReader) Read([]byte) (int, error) {
 	return 0, errors.New("read failed")
 }
+
+// TestBlob checks retrieving blob metadata by hash and missing blob errors.
+func TestBlob(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	_, err = r.Blob("sha256:missing")
+	if !errors.Is(err, ErrBlobNotFound) {
+		t.Fatalf("Blob(missing): got %v, want ErrBlobNotFound", err)
+	}
+	_, err = r.Blob("")
+	if !errors.Is(err, ErrBlobNotFound) {
+		t.Fatalf("Blob(empty): got %v, want ErrBlobNotFound", err)
+	}
+	data := []byte("No one mourns the wicked.\n")
+	want, err := r.PutBlob(bytes.NewReader(data), "no_one_mourns.txt", "text/plain", "glinda")
+	if err != nil {
+		t.Fatalf("PutBlob: %v", err)
+	}
+	got, err := r.Blob(want.Hash)
+	if err != nil {
+		t.Fatalf("Blob: %v", err)
+	}
+	if got.Hash != want.Hash ||
+		got.MimeType != want.MimeType ||
+		got.Size != want.Size ||
+		got.Filename != want.Filename ||
+		got.Author != want.Author ||
+		!got.CreatedAt.Equal(want.CreatedAt) {
+		t.Fatalf("Blob: got %+v, want %+v", got, want)
+	}
+}

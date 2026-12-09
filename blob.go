@@ -16,7 +16,10 @@ import (
 	"unicode/utf8"
 )
 
-var ErrInvalidFilename = fmt.Errorf("%w filename", ErrInvalid)
+var (
+	ErrBlobNotFound    = fmt.Errorf("blob %w", ErrNotFound)
+	ErrInvalidFilename = fmt.Errorf("%w filename", ErrInvalid)
+)
 
 type Blob struct {
 	Hash      string
@@ -175,4 +178,26 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 		Author:    author,
 		CreatedAt: now,
 	}, nil
+}
+
+// Blob returns the metadata of the blob identified by hash.
+// It returns ErrBlobNotFound if no matching blob exists.
+func (r *Repo) Blob(hash string) (Blob, error) {
+	var b Blob
+	var ts string
+	err := r.db.QueryRow(
+		`SELECT hash, mime_type, size, filename, author, created_at FROM blobs WHERE hash = ?`,
+		hash,
+	).Scan(&b.Hash, &b.MimeType, &b.Size, &b.Filename, &b.Author, &ts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Blob{}, ErrBlobNotFound
+	}
+	if err != nil {
+		return Blob{}, err
+	}
+	b.CreatedAt, err = time.Parse(time.RFC3339, ts)
+	if err != nil {
+		return Blob{}, err
+	}
+	return b, nil
 }
