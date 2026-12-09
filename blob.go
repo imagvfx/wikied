@@ -121,8 +121,7 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 	if err != nil {
 		return Blob{}, err
 	}
-	hexHash := hex.EncodeToString(h.Sum(nil))
-	hash := "sha256:" + hexHash
+	hash := "sha256:" + hex.EncodeToString(h.Sum(nil))
 	// Begin transaction and check for existing blob.
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -146,7 +145,10 @@ func (r *Repo) PutBlob(src io.Reader, filename, mimeType, author string) (Blob, 
 		return Blob{}, err
 	}
 	// Move blob to final path.
-	dst := filepath.Join(r.root, "blobs", "sha256", hexHash[:2], hexHash)
+	dst, err := r.blobPath(hash)
+	if err != nil {
+		return Blob{}, err
+	}
 	err = os.MkdirAll(filepath.Dir(dst), 0755)
 	if err != nil {
 		return Blob{}, err
