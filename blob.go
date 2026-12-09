@@ -19,7 +19,6 @@ import (
 var (
 	ErrBlobNotFound    = fmt.Errorf("blob %w", ErrNotFound)
 	ErrInvalidFilename = fmt.Errorf("%w filename", ErrInvalid)
-	ErrInvalidHash     = fmt.Errorf("%w hash", ErrInvalid)
 )
 
 type Blob struct {
