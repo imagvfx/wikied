@@ -89,6 +89,42 @@ func (r *Repo) History(pageID string, limit, offset int) ([]Revision, error) {
 	return revs, nil
 }
 
+// Changes returns revisions across the repository ordered from newest to
+// oldest.
+// Negative limit returns all rows, and negative offset is treated as zero.
+func (r *Repo) Changes(limit, offset int) ([]Revision, error) {
+	rows, err := r.db.Query(
+		`SELECT rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at
+		 FROM revisions
+		 ORDER BY seq DESC
+		 LIMIT ? OFFSET ?`,
+		limit, offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var revs []Revision
+	for rows.Next() {
+		var rev Revision
+		var ts string
+		err = rows.Scan(&rev.RevHash, &rev.PageID, &rev.ParentHash, &rev.Op, &rev.Slug, &rev.TextHash, &rev.Author, &ts)
+		if err != nil {
+			return nil, err
+		}
+		rev.Time, err = time.Parse(time.RFC3339, ts)
+		if err != nil {
+			return nil, err
+		}
+		revs = append(revs, rev)
+	}
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return revs, nil
+}
+
 // Revision returns the revision identified by revHash.
 // It returns ErrRevisionNotFound if no matching revision exists.
 func (r *Repo) Revision(revHash string) (Revision, error) {
