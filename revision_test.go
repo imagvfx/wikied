@@ -95,6 +95,116 @@ func TestHistory(t *testing.T) {
 	}
 }
 
+func assertRevision(t *testing.T, got, want Revision) {
+	t.Helper()
+	if !got.Time.Equal(want.Time) {
+		t.Fatalf("Time = %v, want %v", got.Time, want.Time)
+	}
+	want.Time = got.Time
+	if got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestChanges(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	got, err := r.Changes(-1, -1)
+	if err != nil {
+		t.Fatalf("Changes empty: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("got %d revisions, want 0", len(got))
+	}
+	// Interleave operations across two pages, including delete and restore.
+	revA1, err := r.Create("popular", "# Popular\n", "glinda")
+	if err != nil {
+		t.Fatalf("Create A: %v", err)
+	}
+	revB1, err := r.Create("defying_gravity", "# Defying Gravity\n", "elphaba")
+	if err != nil {
+		t.Fatalf("Create B: %v", err)
+	}
+	revA2, err := r.Edit(revA1.PageID, revA1.RevHash, "# Popular\n\nYou're gonna be popular.\n", "glinda")
+	if err != nil {
+		t.Fatalf("Edit A: %v", err)
+	}
+	revB2, err := r.Rename(revB1.PageID, revB1.RevHash, "unlimited", "elphaba")
+	if err != nil {
+		t.Fatalf("Rename B: %v", err)
+	}
+	revA3, err := r.Delete(revA1.PageID, revA2.RevHash, "glinda")
+	if err != nil {
+		t.Fatalf("Delete A: %v", err)
+	}
+	revA4, err := r.Restore(revA1.PageID, revA3.RevHash, "", "glinda")
+	if err != nil {
+		t.Fatalf("Restore A: %v", err)
+	}
+	revB3, err := r.Delete(revB1.PageID, revB2.RevHash, "elphaba")
+	if err != nil {
+		t.Fatalf("Delete B: %v", err)
+	}
+	// Verify full newest-to-oldest order across active and deleted pages.
+	got, err = r.Changes(-1, -1)
+	if err != nil {
+		t.Fatalf("Changes all: %v", err)
+	}
+	want := []Revision{revB3, revA4, revA3, revB2, revA2, revB1, revA1}
+	if len(got) != len(want) {
+		t.Fatalf("got %d revisions, want %d", len(got), len(want))
+	}
+	for i := range want {
+		assertRevision(t, got[i], want[i])
+	}
+	// Verify pagination with limit and offset.
+	got, err = r.Changes(3, 2)
+	if err != nil {
+		t.Fatalf("Changes(3, 2): %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d revisions, want 3", len(got))
+	}
+	assertRevision(t, got[0], revA3)
+	assertRevision(t, got[1], revB2)
+	assertRevision(t, got[2], revA2)
+	got, err = r.Changes(2, -1)
+	if err != nil {
+		t.Fatalf("Changes(2, -1): %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d revisions, want 2", len(got))
+	}
+	assertRevision(t, got[0], revB3)
+	assertRevision(t, got[1], revA4)
+	got, err = r.Changes(-1, 5)
+	if err != nil {
+		t.Fatalf("Changes(-1, 5): %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d revisions, want 2", len(got))
+	}
+	assertRevision(t, got[0], revB1)
+	assertRevision(t, got[1], revA1)
+	got, err = r.Changes(0, 0)
+	if err != nil {
+		t.Fatalf("Changes(0, 0): %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("got %d revisions, want 0", len(got))
+	}
+	got, err = r.Changes(10, 10)
+	if err != nil {
+		t.Fatalf("Changes(10, 10): %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("got %d revisions, want 0", len(got))
+	}
+}
+
 // TestRevision checks retrieving individual revisions by hash and missing revision errors.
 func TestRevision(t *testing.T) {
 	r, err := Init(t.TempDir())
