@@ -69,6 +69,126 @@ func TestCreateAndGet(t *testing.T) {
 	}
 }
 
+func assertPage(t *testing.T, got, want Page) {
+	t.Helper()
+	if !got.UpdatedAt.Equal(want.UpdatedAt) {
+		t.Fatalf("UpdatedAt = %v, want %v", got.UpdatedAt, want.UpdatedAt)
+	}
+	want.UpdatedAt = got.UpdatedAt
+	if got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestPage(t *testing.T) {
+	r, err := Init(t.TempDir())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer r.Close()
+	_, err = r.Page("missing")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("Page: got %v, want ErrPageNotFound", err)
+	}
+	_, err = r.Page("")
+	if !errors.Is(err, ErrPageNotFound) {
+		t.Fatalf("Page: got %v, want ErrPageNotFound", err)
+	}
+	// Create, edit, and rename an active page.
+	revCreate, err := r.Create("popular", "# Popular\n", "glinda")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	got, err := r.Page(revCreate.PageID)
+	if err != nil {
+		t.Fatalf("Page: %v", err)
+	}
+	assertPage(t, got, Page{
+		PageID:    revCreate.PageID,
+		Slug:      revCreate.Slug,
+		HeadRev:   revCreate.RevHash,
+		TextHash:  revCreate.TextHash,
+		Body:      "# Popular\n",
+		Deleted:   false,
+		UpdatedAt: revCreate.Time,
+	})
+	editBody := "# Popular\n\nYou're gonna be popular.\n"
+	revEdit, err := r.Edit(revCreate.PageID, revCreate.RevHash, editBody, "glinda")
+	if err != nil {
+		t.Fatalf("Edit: %v", err)
+	}
+	revRename, err := r.Rename(revCreate.PageID, revEdit.RevHash, "for_good", "glinda")
+	if err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	got, err = r.Page(revCreate.PageID)
+	if err != nil {
+		t.Fatalf("Page after Rename: %v", err)
+	}
+	assertPage(t, got, Page{
+		PageID:    revCreate.PageID,
+		Slug:      revRename.Slug,
+		HeadRev:   revRename.RevHash,
+		TextHash:  revEdit.TextHash,
+		Body:      editBody,
+		Deleted:   false,
+		UpdatedAt: revRename.Time,
+	})
+	// Delete the page and reuse its slug on a new page.
+	revDelete, err := r.Delete(revCreate.PageID, revRename.RevHash, "elphaba")
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	revOther, err := r.Create("for_good", "# For Good (Reprise)\n", "elphaba")
+	if err != nil {
+		t.Fatalf("Create replacement: %v", err)
+	}
+	got, err = r.Page(revCreate.PageID)
+	if err != nil {
+		t.Fatalf("Page while deleted: %v", err)
+	}
+	assertPage(t, got, Page{
+		PageID:    revCreate.PageID,
+		Slug:      revDelete.Slug,
+		HeadRev:   revDelete.RevHash,
+		TextHash:  revEdit.TextHash,
+		Body:      editBody,
+		Deleted:   true,
+		UpdatedAt: revDelete.Time,
+	})
+	gotOther, err := r.Page(revOther.PageID)
+	if err != nil {
+		t.Fatalf("Page replacement: %v", err)
+	}
+	assertPage(t, gotOther, Page{
+		PageID:    revOther.PageID,
+		Slug:      revOther.Slug,
+		HeadRev:   revOther.RevHash,
+		TextHash:  revOther.TextHash,
+		Body:      "# For Good (Reprise)\n",
+		Deleted:   false,
+		UpdatedAt: revOther.Time,
+	})
+	// Restore the deleted page under a new slug.
+	revRestore, err := r.Restore(revCreate.PageID, revDelete.RevHash, "for_good_draft", "glinda")
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	got, err = r.Page(revCreate.PageID)
+	if err != nil {
+		t.Fatalf("Page after Restore: %v", err)
+	}
+	assertPage(t, got, Page{
+		PageID:    revCreate.PageID,
+		Slug:      revRestore.Slug,
+		HeadRev:   revRestore.RevHash,
+		TextHash:  revEdit.TextHash,
+		Body:      editBody,
+		Deleted:   false,
+		UpdatedAt: revRestore.Time,
+	})
+}
+
 // TestEdit checks page updates and edit error cases.
 func TestEdit(t *testing.T) {
 	r, err := Init(t.TempDir())
