@@ -89,3 +89,60 @@ func TestFindRepoRoot(t *testing.T) {
 		t.Errorf("missing dir: got %v, want os.ErrNotExist", err)
 	}
 }
+
+func TestResolveAuthor(t *testing.T) {
+	t.Setenv("WIKIED_AUTHOR", "")
+	t.Setenv("USER", "")
+	t.Setenv("LOGNAME", "")
+	got, err := resolveAuthor("")
+	if err != nil {
+		t.Fatalf("resolveAuthor current user: %v", err)
+	}
+	if got == "" {
+		t.Fatal("resolveAuthor current user returned empty string")
+	}
+	envMap := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	osUser := func() (string, error) { return "oz", nil }
+	noUser := func() (string, error) { return "", errors.New("no user") }
+	cases := []struct {
+		name   string
+		flag   string
+		env    map[string]string
+		lookup func() (string, error)
+		want   string
+	}{
+		{"flag precedence", "  glinda  ", map[string]string{"WIKIED_AUTHOR": "elphaba", "USER": "fiyero"}, osUser, "glinda"},
+		{"wikied env", "", map[string]string{"WIKIED_AUTHOR": " elphaba ", "USER": "fiyero"}, osUser, "elphaba"},
+		{"user env", "", map[string]string{"USER": "fiyero", "LOGNAME": "boq"}, osUser, "fiyero"},
+		{"logname env", "", map[string]string{"LOGNAME": "boq"}, osUser, "boq"},
+		{"os user fallback", "", nil, osUser, "oz"},
+	}
+	for _, tc := range cases {
+		got, err = resolveAuthorWith(tc.flag, envMap(tc.env), tc.lookup)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	invalid := []struct {
+		name   string
+		flag   string
+		env    map[string]string
+		lookup func() (string, error)
+	}{
+		{"blank flag", "   ", map[string]string{"WIKIED_AUTHOR": "elphaba"}, osUser},
+		{"control char", "elphaba\nglinda", nil, osUser},
+		{"invalid utf8", "", map[string]string{"WIKIED_AUTHOR": "\xff"}, osUser},
+		{"no author source", "", nil, noUser},
+	}
+	for _, tc := range invalid {
+		_, err = resolveAuthorWith(tc.flag, envMap(tc.env), tc.lookup)
+		if !errors.Is(err, wikied.ErrInvalidAuthor) {
+			t.Errorf("%s: got %v, want ErrInvalidAuthor", tc.name, err)
+		}
+	}
+}

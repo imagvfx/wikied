@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strings"
 
 	"github.com/imagvfx/wikied"
 )
@@ -82,4 +84,38 @@ func findRepoRoot(startDir string) (string, error) {
 		}
 		dir = parent
 	}
+}
+
+// resolveAuthor determines the author name from flagAuthor, WIKIED_AUTHOR,
+// USER, LOGNAME, or the current OS user.
+// It returns wikied.ErrInvalidAuthor if no valid author name is found.
+func resolveAuthor(flagAuthor string) (string, error) {
+	return resolveAuthorWith(flagAuthor, os.Getenv, currentUsername)
+}
+
+func currentUsername() (string, error) {
+	u, err := user.Current()
+	if err != nil {
+		return "", err
+	}
+	return u.Username, nil
+}
+
+func resolveAuthorWith(flagAuthor string, getenv func(string) string, lookupUser func() (string, error)) (string, error) {
+	if flagAuthor != "" {
+		return wikied.NormalizeAuthor(flagAuthor)
+	}
+	for _, key := range []string{"WIKIED_AUTHOR", "USER", "LOGNAME"} {
+		val := getenv(key)
+		if strings.TrimSpace(val) != "" {
+			return wikied.NormalizeAuthor(val)
+		}
+	}
+	if lookupUser != nil {
+		name, err := lookupUser()
+		if err == nil {
+			return wikied.NormalizeAuthor(name)
+		}
+	}
+	return "", fmt.Errorf("%w: empty", wikied.ErrInvalidAuthor)
 }
