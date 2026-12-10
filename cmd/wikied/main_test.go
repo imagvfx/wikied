@@ -2,8 +2,13 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/imagvfx/wikied"
 )
 
 func TestRunDispatch(t *testing.T) {
@@ -38,5 +43,49 @@ func TestRunDispatch(t *testing.T) {
 		if !strings.Contains(err.Error(), tc.wantErr) {
 			t.Errorf("run(%v) err = %q, want %q", tc.args, err.Error(), tc.wantErr)
 		}
+	}
+}
+
+func TestFindRepoRoot(t *testing.T) {
+	outside := t.TempDir()
+	_, err := findRepoRoot(outside)
+	if !errors.Is(err, wikied.ErrRepoNotFound) {
+		t.Fatalf("outside repo: got %v, want ErrRepoNotFound", err)
+	}
+	root := t.TempDir()
+	r, err := wikied.Init(root)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	err = r.Close()
+	if err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	got, err := findRepoRoot(root)
+	if err != nil {
+		t.Fatalf("at root: %v", err)
+	}
+	if got != root {
+		t.Errorf("at root: got %q, want %q", got, root)
+	}
+	nested := filepath.Join(root, "oz", "emerald")
+	err = os.MkdirAll(nested, 0755)
+	if err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	err = os.WriteFile(filepath.Join(nested, ".wikied"), []byte("file"), 0644)
+	if err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	got, err = findRepoRoot(nested)
+	if err != nil {
+		t.Fatalf("nested: %v", err)
+	}
+	if got != root {
+		t.Errorf("nested: got %q, want %q", got, root)
+	}
+	_, err = findRepoRoot(filepath.Join(root, "missing"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing dir: got %v, want os.ErrNotExist", err)
 	}
 }
