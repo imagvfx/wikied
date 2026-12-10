@@ -11,10 +11,11 @@ import (
 )
 
 var (
-	ErrNotFound   = errors.New("not found")
-	ErrExists     = errors.New("already exists")
-	ErrInvalid    = errors.New("invalid")
-	ErrRepoExists = fmt.Errorf("repository %w", ErrExists)
+	ErrNotFound     = errors.New("not found")
+	ErrExists       = errors.New("already exists")
+	ErrInvalid      = errors.New("invalid")
+	ErrRepoExists   = fmt.Errorf("repository %w", ErrExists)
+	ErrRepoNotFound = fmt.Errorf("repository %w", ErrNotFound)
 )
 
 type Repo struct {
@@ -48,7 +49,7 @@ func Init(dir string) (r *Repo, err error) {
 			return nil, err
 		}
 	}
-	r, err = Open(dir)
+	r, err = openRepo(root)
 	if err != nil {
 		return nil, err
 	}
@@ -61,8 +62,20 @@ func Init(dir string) (r *Repo, err error) {
 
 // Open opens an existing .wikied repository under dir.
 // It enables WAL mode, foreign keys, busy timeout, and immediate transactions.
+// It returns ErrRepoNotFound if .wikied/wiki.db does not exist.
 func Open(dir string) (*Repo, error) {
 	root := filepath.Join(dir, ".wikied")
+	_, err := os.Stat(filepath.Join(root, "wiki.db"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrRepoNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return openRepo(root)
+}
+
+func openRepo(root string) (*Repo, error) {
 	dbPath := filepath.Join(root, "wiki.db")
 	dsn := fmt.Sprintf(
 		"file:%s?_journal_mode=WAL&_busy_timeout=15000&_foreign_keys=on&_txlock=immediate",

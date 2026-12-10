@@ -52,12 +52,33 @@ func TestInitAndOpen(t *testing.T) {
 	}
 }
 
+func TestOpenMissingRepo(t *testing.T) {
+	dir := t.TempDir()
+	_, err := Open(dir)
+	if !errors.Is(err, ErrRepoNotFound) {
+		t.Fatalf("Open empty dir: got %v, want ErrRepoNotFound", err)
+	}
+	err = os.Mkdir(filepath.Join(dir, ".wikied"), 0755)
+	if err != nil {
+		t.Fatalf("Mkdir .wikied: %v", err)
+	}
+	_, err = Open(dir)
+	if !errors.Is(err, ErrRepoNotFound) {
+		t.Fatalf("Open without wiki.db: got %v, want ErrRepoNotFound", err)
+	}
+	_, err = os.Stat(filepath.Join(dir, ".wikied", "wiki.db"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("wiki.db should not exist: %v", err)
+	}
+}
+
 func TestErrorWrapping(t *testing.T) {
 	cases := []struct {
 		err  error
 		base error
 		msg  string
 	}{
+		{ErrRepoNotFound, ErrNotFound, "repository not found"},
 		{ErrPageNotFound, ErrNotFound, "page not found"},
 		{ErrRevisionNotFound, ErrNotFound, "revision not found"},
 		{ErrTextNotFound, ErrNotFound, "text not found"},
