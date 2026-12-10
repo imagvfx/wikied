@@ -153,6 +153,44 @@ func (r *Repo) Get(slug string) (Page, error) {
 	return p, nil
 }
 
+// Page returns the active or deleted page identified by pageID.
+// For a deleted page, HeadRev holds the delete revision and TextHash and Body
+// hold the last content before deletion.
+// It returns ErrPageNotFound if no matching page exists.
+func (r *Repo) Page(pageID string) (Page, error) {
+	var p Page
+	var deleted int
+	var ts string
+	err := r.db.QueryRow(
+		`SELECT p.page_id, p.slug, p.head_rev, t.hash, t.body, p.deleted, p.updated_at
+		 FROM pages p
+		 JOIN texts t ON t.hash = CASE
+		 	WHEN p.deleted = 0 THEN p.text_hash
+		 	ELSE (
+		 		SELECT r.text_hash
+		 		FROM revisions r
+		 		WHERE r.page_id = p.page_id AND r.text_hash != ''
+		 		ORDER BY r.seq DESC
+		 		LIMIT 1
+		 	)
+		 END
+		 WHERE p.page_id = ?`,
+		pageID,
+	).Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &p.Body, &deleted, &ts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Page{}, ErrPageNotFound
+	}
+	if err != nil {
+		return Page{}, err
+	}
+	p.Deleted = deleted != 0
+	p.UpdatedAt, err = time.Parse(time.RFC3339, ts)
+	if err != nil {
+		return Page{}, err
+	}
+	return p, nil
+}
+
 // Edit appends a new revision with body to the page identified by pageID.
 // It returns ErrInvalidAuthor, ErrPageNotFound, ErrConflict, or ErrNoChange on
 // failure.
