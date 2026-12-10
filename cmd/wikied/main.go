@@ -43,6 +43,8 @@ func run(args []string, stdout io.Writer) error {
 	case "help":
 		fmt.Fprintln(stdout, usage)
 		return nil
+	case "init":
+		return runInit(rest[1:], stdout)
 	default:
 		return fmt.Errorf("unknown command %q", rest[0])
 	}

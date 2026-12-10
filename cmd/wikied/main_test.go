@@ -11,6 +11,34 @@ import (
 	"github.com/imagvfx/wikied"
 )
 
+type cliTest struct {
+	t   *testing.T
+	dir string
+}
+
+func newCLITest(t *testing.T) *cliTest {
+	t.Helper()
+	dir := t.TempDir()
+	t.Chdir(dir)
+	return &cliTest{t: t, dir: dir}
+}
+
+func (c *cliTest) run(args ...string) (string, error) {
+	c.t.Helper()
+	var out bytes.Buffer
+	err := run(args, &out)
+	return out.String(), err
+}
+
+func (c *cliTest) mustRun(args ...string) string {
+	c.t.Helper()
+	out, err := c.run(args...)
+	if err != nil {
+		c.t.Fatalf("run(%v): %v", args, err)
+	}
+	return out
+}
+
 func TestRunDispatch(t *testing.T) {
 	cases := []struct {
 		args    []string
