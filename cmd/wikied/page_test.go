@@ -627,3 +627,169 @@ func TestDelete(t *testing.T) {
 		t.Errorf("unknown flag err = %q", err.Error())
 	}
 }
+
+func TestRestore(t *testing.T) {
+	c := newCLITest(t)
+	t.Setenv("WIKIED_AUTHOR", "elphaba")
+	// Outside a repository.
+	_, err := c.run("restore", "oz")
+	if !errors.Is(err, wikied.ErrRepoNotFound) {
+		t.Fatalf("outside repo: got %v, want ErrRepoNotFound", err)
+	}
+	c.mustRun("init")
+	c.mustRunWithInput("first version\n", "create", "defying_gravity")
+	c.mustRun("delete", "defying_gravity")
+	// Restore by slug with normalization and explicit author.
+	out := c.mustRun("restore", "-author", " glinda ", "  Defying  Gravity ")
+	r, err := wikied.Open(c.dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	p, err := r.Get("defying_gravity")
+	if err != nil {
+		t.Fatalf("Get restored: %v", err)
+	}
+	wantOut := fmt.Sprintf("restored %s %s\n", p.Slug, p.HeadRev)
+	if out != wantOut {
+		t.Errorf("restore out = %q, want %q", out, wantOut)
+	}
+	if p.Body != "first version\n" {
+		t.Errorf("body = %q, want %q", p.Body, "first version\n")
+	}
+	rev, err := r.Revision(p.HeadRev)
+	if err != nil {
+		t.Fatalf("Revision: %v", err)
+	}
+	if rev.Author != "glinda" {
+		t.Errorf("author = %q, want %q", rev.Author, "glinda")
+	}
+	// Restore to a new slug with -as when original slug is in use.
+	c.mustRun("delete", "defying_gravity")
+	c.mustRunWithInput("replacement\n", "create", "defying_gravity")
+	// Target slug already exists by default.
+	_, err = c.run("restore", "defying_gravity")
+	if !errors.Is(err, wikied.ErrPageExists) {
+		t.Errorf("restore conflict: got %v, want ErrPageExists", err)
+	}
+	out = c.mustRun("restore", "-as", norm.NFD.String("중력을 벗어나"), "defying_gravity")
+	p2, err := r.Get("중력을_벗어나")
+	if err != nil {
+		t.Fatalf("Get restored -as: %v", err)
+	}
+	wantOut = fmt.Sprintf("restored %s %s\n", p2.Slug, p2.HeadRev)
+	if out != wantOut {
+		t.Errorf("restore -as out = %q, want %q", out, wantOut)
+	}
+	if p2.Body != "first version\n" {
+		t.Errorf("body -as = %q, want %q", p2.Body, "first version\n")
+	}
+	// Multiple deleted pages with the same slug require -id disambiguation.
+	c.mustRunWithInput("draft one\n", "create", "popular")
+	c.mustRun("delete", "popular")
+	c.mustRunWithInput("draft two\n", "create", "popular")
+	c.mustRun("delete", "popular")
+	deleted, err := r.Deleted("popular")
+	if err != nil {
+		t.Fatalf("Deleted popular: %v", err)
+	}
+	if len(deleted) != 2 {
+		t.Fatalf("Deleted popular len = %d, want 2", len(deleted))
+	}
+	// Ambiguous slug without -id lists candidate page IDs.
+	_, err = c.run("restore", "popular")
+	if err == nil {
+		t.Fatal("ambiguous restore: got nil error")
+	}
+	for _, dp := range deleted {
+		if !strings.Contains(err.Error(), dp.PageID) {
+			t.Errorf("ambiguous err %q missing page_id %s", err.Error(), dp.PageID)
+		}
+	}
+	// Disambiguate using -id to restore the older deleted page.
+	older := deleted[1]
+	newer := deleted[0]
+	out = c.mustRun("restore", "-id", older.PageID)
+	p3, err := r.Get("popular")
+	if err != nil {
+		t.Fatalf("Get restored by id: %v", err)
+	}
+	wantOut = fmt.Sprintf("restored %s %s\n", p3.Slug, p3.HeadRev)
+	if out != wantOut {
+		t.Errorf("restore -id out = %q, want %q", out, wantOut)
+	}
+	if p3.PageID != older.PageID || p3.Body != "draft one\n" {
+		t.Errorf("restored page = (%s, %q), want (%s, %q)", p3.PageID, p3.Body, older.PageID, "draft one\n")
+	}
+	// Restore the second deleted page using -id and -as.
+	out = c.mustRun("restore", "-id", newer.PageID, "-as", "Popular Two")
+	p4, err := r.Get("popular_two")
+	if err != nil {
+		t.Fatalf("Get restored -id -as: %v", err)
+	}
+	wantOut = fmt.Sprintf("restored %s %s\n", p4.Slug, p4.HeadRev)
+	if out != wantOut {
+		t.Errorf("restore -id -as out = %q, want %q", out, wantOut)
+	}
+	if p4.Body != "draft two\n" {
+		t.Errorf("body = %q, want %q", p4.Body, "draft two\n")
+	}
+	// Restore active page by -id fails with ErrPageNotDeleted.
+	_, err = c.run("restore", "-id", p3.PageID)
+	if !errors.Is(err, wikied.ErrPageNotDeleted) {
+		t.Errorf("restore active: got %v, want ErrPageNotDeleted", err)
+	}
+	// Unknown page_id.
+	_, err = c.run("restore", "-id", "no-such-id")
+	if !errors.Is(err, wikied.ErrPageNotFound) {
+		t.Errorf("unknown id: got %v, want ErrPageNotFound", err)
+	}
+	// No deleted page at slug.
+	_, err = c.run("restore", "missing")
+	if !errors.Is(err, wikied.ErrPageNotFound) {
+		t.Errorf("missing slug: got %v, want ErrPageNotFound", err)
+	}
+	// Invalid lookup slug.
+	_, err = c.run("restore", "bad/slug")
+	if !errors.Is(err, wikied.ErrInvalidSlug) {
+		t.Errorf("invalid slug: got %v, want ErrInvalidSlug", err)
+	}
+	// Invalid target -as slug.
+	_, err = c.run("restore", "-as", "bad/slug", "popular")
+	if !errors.Is(err, wikied.ErrInvalidSlug) {
+		t.Errorf("invalid -as slug: got %v, want ErrInvalidSlug", err)
+	}
+	// Explicit blank author flag.
+	_, err = c.run("restore", "-author", "   ", "popular")
+	if !errors.Is(err, wikied.ErrInvalidAuthor) {
+		t.Errorf("invalid author: got %v, want ErrInvalidAuthor", err)
+	}
+	for _, helpFlag := range []string{"-h", "--help"} {
+		out = c.mustRun("restore", helpFlag)
+		if out != restoreUsage+"\n" {
+			t.Errorf("restore %s out = %q, want %q", helpFlag, out, restoreUsage+"\n")
+		}
+	}
+	badArgsList := [][]string{
+		{"restore"},                     // missing slug or -id
+		{"restore", "a", "b"},           // too many positional arguments
+		{"restore", "-id", "abc", "oz"}, // both -id and positional slug
+	}
+	for _, badArgs := range badArgsList {
+		_, err = c.run(badArgs...)
+		if err == nil {
+			t.Fatalf("%v: got nil error", badArgs)
+		}
+		if !strings.Contains(err.Error(), restoreUsage) {
+			t.Errorf("%v err = %q, want %q", badArgs, err.Error(), restoreUsage)
+		}
+	}
+	// Undefined flag.
+	_, err = c.run("restore", "-unknown", "popular")
+	if err == nil {
+		t.Fatal("unknown flag: got nil error")
+	}
+	if !strings.Contains(err.Error(), "flag provided but not defined: -unknown") {
+		t.Errorf("unknown flag err = %q", err.Error())
+	}
+}

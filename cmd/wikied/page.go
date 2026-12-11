@@ -8,16 +8,18 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/imagvfx/wikied"
 )
 
 const (
-	createUsage = "usage: wikied create [-author name] [-file path] <slug>"
-	getUsage    = "usage: wikied get <slug>"
-	editUsage   = "usage: wikied edit [-author name] [-file path] <slug>"
-	renameUsage = "usage: wikied rename [-author name] <old-slug> <new-slug>"
-	deleteUsage = "usage: wikied delete [-author name] <slug>"
+	createUsage  = "usage: wikied create [-author name] [-file path] <slug>"
+	getUsage     = "usage: wikied get <slug>"
+	editUsage    = "usage: wikied edit [-author name] [-file path] <slug>"
+	renameUsage  = "usage: wikied rename [-author name] <old-slug> <new-slug>"
+	deleteUsage  = "usage: wikied delete [-author name] <slug>"
+	restoreUsage = "usage: wikied restore [-author name] [-id page-id] [-as slug] [slug]"
 )
 
 // runCreate creates a new page from stdin or a file after normalizing the slug.
@@ -325,5 +327,89 @@ func runDelete(args []string, stdout io.Writer) error {
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "deleted %s %s\n", rev.Slug, rev.RevHash)
+	return err
+}
+
+// runRestore restores a deleted page selected by slug or -id.
+// It fails with a disambiguation message when multiple deleted pages share the
+// requested slug.
+func runRestore(args []string, stdout io.Writer) error {
+	// Parse flags and arguments.
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var flagAuthor, flagID, flagAs string
+	fs.StringVar(&flagAuthor, "author", "", "author name")
+	fs.StringVar(&flagID, "id", "", "page id to restore")
+	fs.StringVar(&flagAs, "as", "", "target slug")
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stdout, restoreUsage)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rest := fs.Args()
+	if flagID != "" && len(rest) != 0 {
+		return errors.New(restoreUsage)
+	}
+	if flagID == "" && len(rest) != 1 {
+		return errors.New(restoreUsage)
+	}
+	// Normalize slugs and author.
+	var lookupSlug string
+	if flagID == "" {
+		lookupSlug, err = wikied.NormalizeSlug(rest[0])
+		if err != nil {
+			return err
+		}
+	}
+	var newSlug string
+	if flagAs != "" {
+		newSlug, err = wikied.NormalizeSlug(flagAs)
+		if err != nil {
+			return err
+		}
+	}
+	author, err := resolveAuthor(flagAuthor)
+	if err != nil {
+		return err
+	}
+	// Open repository and resolve target page.
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	var p wikied.Page
+	if flagID != "" {
+		p, err = r.Page(flagID)
+		if err != nil {
+			return err
+		}
+	} else {
+		deleted, err := r.Deleted(lookupSlug)
+		if err != nil {
+			return err
+		}
+		if len(deleted) == 0 {
+			return wikied.ErrPageNotFound
+		}
+		if len(deleted) > 1 {
+			var b strings.Builder
+			fmt.Fprintf(&b, "multiple deleted pages for %q; specify -id:", lookupSlug)
+			for _, dp := range deleted {
+				fmt.Fprintf(&b, "\n  %s %s", dp.PageID, dp.UpdatedAt.UTC().Format(time.RFC3339))
+			}
+			return errors.New(b.String())
+		}
+		p = deleted[0]
+	}
+	// Restore page and report result.
+	rev, err := r.Restore(p.PageID, p.HeadRev, newSlug, author)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "restored %s %s\n", rev.Slug, rev.RevHash)
 	return err
 }

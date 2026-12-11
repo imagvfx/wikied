@@ -55,6 +55,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return runRename(rest[1:], stdout)
 	case "delete":
 		return runDelete(rest[1:], stdout)
+	case "restore":
+		return runRestore(rest[1:], stdout)
 	default:
 		return fmt.Errorf("unknown command %q", rest[0])
 	}
