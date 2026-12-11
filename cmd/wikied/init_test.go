@@ -31,6 +31,9 @@ func TestInit(t *testing.T) {
 	if !errors.Is(err, wikied.ErrRepoExists) {
 		t.Errorf("second init: got %v, want ErrRepoExists", err)
 	}
+	if err.Error() != "repository already exists: .wikied" {
+		t.Errorf("second init err = %q", err.Error())
+	}
 	target := "emerald"
 	out = c.mustRun("init", target)
 	want = fmt.Sprintf("initialized %s\n", filepath.Join(c.dir, target, ".wikied"))

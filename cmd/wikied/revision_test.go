@@ -101,10 +101,16 @@ func TestLog(t *testing.T) {
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("missing slug: got %v, want ErrPageNotFound", err)
 	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("missing slug err = %q", err.Error())
+	}
 	// Unknown page_id.
 	_, err = c.run("log", "-id", "no-such-id")
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("unknown id: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: no-such-id" {
+		t.Errorf("unknown id err = %q", err.Error())
 	}
 	// Slug contains slash.
 	_, err = c.run("log", "bad/slug")
@@ -196,9 +202,13 @@ func TestShow(t *testing.T) {
 		t.Errorf("show delete out = %q, want %q", out, wantDel)
 	}
 	// Nonexistent revision hash.
-	_, err = c.run("show", "sha256:0000000000000000000000000000000000000000000000000000000000000000")
+	missingRev := "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+	_, err = c.run("show", missingRev)
 	if !errors.Is(err, wikied.ErrRevisionNotFound) {
 		t.Errorf("missing rev: got %v, want ErrRevisionNotFound", err)
+	}
+	if err.Error() != "revision not found: "+missingRev {
+		t.Errorf("missing rev err = %q", err.Error())
 	}
 	for _, helpFlag := range []string{"-h", "--help"} {
 		out = c.mustRun("show", helpFlag)

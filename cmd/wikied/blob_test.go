@@ -199,15 +199,24 @@ func TestBlobCommands(t *testing.T) {
 	if !errors.Is(err, wikied.ErrBlobNotFound) {
 		t.Errorf("get missing: got %v, want ErrBlobNotFound", err)
 	}
+	if err.Error() != "blob not found: "+missingHash {
+		t.Errorf("get missing err = %q", err.Error())
+	}
 	// Invalid hash format on get.
 	_, err = c.run("blob", "get", "not-a-hash")
 	if !errors.Is(err, wikied.ErrInvalidHash) {
 		t.Errorf("get invalid hash: got %v, want ErrInvalidHash", err)
 	}
+	if err.Error() != "invalid hash: not-a-hash" {
+		t.Errorf("get invalid hash err = %q", err.Error())
+	}
 	// Nonexistent blob hash on info.
 	_, err = c.run("blob", "info", missingHash)
 	if !errors.Is(err, wikied.ErrBlobNotFound) {
 		t.Errorf("info missing: got %v, want ErrBlobNotFound", err)
+	}
+	if err.Error() != "blob not found: "+missingHash {
+		t.Errorf("info missing err = %q", err.Error())
 	}
 	// Help flags and usage errors for all blob subcommands.
 	helpCases := []struct {

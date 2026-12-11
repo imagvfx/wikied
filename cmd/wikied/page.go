@@ -66,7 +66,7 @@ func runCreateWith(args []string, stdin io.Reader, stdout io.Writer, checkTTY fu
 	existing, err := r.Get(slug)
 	if err == nil {
 		if existing.Slug == slug {
-			return wikied.ErrPageExists
+			return fmt.Errorf("%w: %s", wikied.ErrPageExists, slug)
 		}
 	}
 	if err != nil {
@@ -428,7 +428,7 @@ func runRestore(args []string, stdout io.Writer) error {
 			return err
 		}
 		if len(deleted) == 0 {
-			return wikied.ErrPageNotFound
+			return fmt.Errorf("%w: %s", wikied.ErrPageNotFound, lookupSlug)
 		}
 		if len(deleted) > 1 {
 			var b strings.Builder

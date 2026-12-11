@@ -97,6 +97,9 @@ func TestCreate(t *testing.T) {
 	if !errors.Is(err, wikied.ErrPageExists) {
 		t.Errorf("duplicate: got %v, want ErrPageExists", err)
 	}
+	if err.Error() != "page already exists: defying_gravity" {
+		t.Errorf("duplicate err = %q", err.Error())
+	}
 	// Create via $EDITOR on a TTY stdin.
 	alwaysTTY := func(io.Reader) bool { return true }
 	editorScript := filepath.Join(c.dir, "create-editor.sh")
@@ -256,10 +259,16 @@ func TestGet(t *testing.T) {
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("unknown id: got %v, want ErrPageNotFound", err)
 	}
+	if err.Error() != "page not found: no-such-id" {
+		t.Errorf("unknown id err = %q", err.Error())
+	}
 	// Nonexistent page.
 	_, err = c.run("get", "missing")
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("missing: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("missing err = %q", err.Error())
 	}
 	// Slug contains slash.
 	_, err = c.run("get", "bad/slug")
@@ -437,6 +446,9 @@ func TestEdit(t *testing.T) {
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("missing: got %v, want ErrPageNotFound", err)
 	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("missing err = %q", err.Error())
+	}
 	// Slug contains slash.
 	_, err = c.runWithInput("x", "edit", "bad/slug")
 	if !errors.Is(err, wikied.ErrInvalidSlug) {
@@ -540,10 +552,16 @@ func TestRename(t *testing.T) {
 	if !errors.Is(err, wikied.ErrPageExists) {
 		t.Errorf("target exists: got %v, want ErrPageExists", err)
 	}
+	if err.Error() != "page already exists: popular" {
+		t.Errorf("target exists err = %q", err.Error())
+	}
 	// Source page does not exist.
 	_, err = c.run("rename", "missing", "new_slug")
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("missing: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("missing err = %q", err.Error())
 	}
 	// Invalid old slug.
 	_, err = c.run("rename", "bad/slug", "new_slug")
@@ -655,10 +673,16 @@ func TestDelete(t *testing.T) {
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("already deleted: got %v, want ErrPageNotFound", err)
 	}
+	if err.Error() != "page not found: for_good" {
+		t.Errorf("already deleted err = %q", err.Error())
+	}
 	// Nonexistent page.
 	_, err = c.run("delete", "missing")
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("missing: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("missing err = %q", err.Error())
 	}
 	// Slug contains slash.
 	_, err = c.run("delete", "bad/slug")
@@ -743,6 +767,9 @@ func TestRestore(t *testing.T) {
 	if !errors.Is(err, wikied.ErrPageExists) {
 		t.Errorf("restore conflict: got %v, want ErrPageExists", err)
 	}
+	if err.Error() != "page already exists: defying_gravity" {
+		t.Errorf("restore conflict err = %q", err.Error())
+	}
 	out = c.mustRun("restore", "-as", norm.NFD.String("중력을 벗어나"), "defying_gravity")
 	p2, err := r.Get("중력을_벗어나")
 	if err != nil {
@@ -810,15 +837,24 @@ func TestRestore(t *testing.T) {
 	if !errors.Is(err, wikied.ErrPageNotDeleted) {
 		t.Errorf("restore active: got %v, want ErrPageNotDeleted", err)
 	}
+	if err.Error() != "page is not deleted: "+p3.PageID {
+		t.Errorf("restore active err = %q", err.Error())
+	}
 	// Unknown page_id.
 	_, err = c.run("restore", "-id", "no-such-id")
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("unknown id: got %v, want ErrPageNotFound", err)
 	}
+	if err.Error() != "page not found: no-such-id" {
+		t.Errorf("unknown id err = %q", err.Error())
+	}
 	// No deleted page at slug.
 	_, err = c.run("restore", "missing")
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("missing slug: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("missing slug err = %q", err.Error())
 	}
 	// Invalid lookup slug.
 	_, err = c.run("restore", "bad/slug")
@@ -872,6 +908,9 @@ func TestList(t *testing.T) {
 	_, err := c.run("list")
 	if !errors.Is(err, wikied.ErrRepoNotFound) {
 		t.Fatalf("outside repo: got %v, want ErrRepoNotFound", err)
+	}
+	if err.Error() != "repository not found" {
+		t.Errorf("outside repo err = %q", err.Error())
 	}
 	c.mustRun("init")
 	// Empty repository produces no output.
