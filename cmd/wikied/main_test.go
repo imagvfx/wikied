@@ -25,14 +25,24 @@ func newCLITest(t *testing.T) *cliTest {
 
 func (c *cliTest) run(args ...string) (string, error) {
 	c.t.Helper()
+	return c.runWithInput("", args...)
+}
+
+func (c *cliTest) runWithInput(input string, args ...string) (string, error) {
+	c.t.Helper()
 	var out bytes.Buffer
-	err := run(args, &out)
+	err := run(args, strings.NewReader(input), &out)
 	return out.String(), err
 }
 
 func (c *cliTest) mustRun(args ...string) string {
 	c.t.Helper()
-	out, err := c.run(args...)
+	return c.mustRunWithInput("", args...)
+}
+
+func (c *cliTest) mustRunWithInput(input string, args ...string) string {
+	c.t.Helper()
+	out, err := c.runWithInput(input, args...)
 	if err != nil {
 		c.t.Fatalf("run(%v): %v", args, err)
 	}
@@ -54,7 +64,7 @@ func TestRunDispatch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var out bytes.Buffer
-		err := run(tc.args, &out)
+		err := run(tc.args, strings.NewReader(""), &out)
 		if out.String() != tc.wantOut {
 			t.Errorf("run(%v) out = %q, want %q", tc.args, out.String(), tc.wantOut)
 		}

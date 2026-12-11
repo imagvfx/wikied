@@ -16,7 +16,7 @@ import (
 const usage = "usage: wikied <command> [args]"
 
 func main() {
-	err := run(os.Args[1:], os.Stdout)
+	err := run(os.Args[1:], os.Stdin, os.Stdout)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "wikied: %v\n", err)
 		os.Exit(1)
@@ -24,7 +24,7 @@ func main() {
 }
 
 // run parses top-level flags and dispatches the requested subcommand.
-func run(args []string, stdout io.Writer) error {
+func run(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("wikied", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	err := fs.Parse(args)
