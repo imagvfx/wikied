@@ -354,6 +354,7 @@ func TestVerifyRevisions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Create: %v", err)
 		}
+		// Rename without changing slug.
 		sameRename := Revision{
 			PageID:     rev.PageID,
 			ParentHash: rev.RevHash,
@@ -371,6 +372,7 @@ func TestVerifyRevisions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("insert same rename: %v", err)
 		}
+		// Delete with mismatched slug.
 		del1 := Revision{
 			PageID:     rev.PageID,
 			ParentHash: sameRename.RevHash,
@@ -387,6 +389,7 @@ func TestVerifyRevisions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("insert del1: %v", err)
 		}
+		// Second delete on already deleted page.
 		del2 := Revision{
 			PageID:     rev.PageID,
 			ParentHash: del1.RevHash,
@@ -823,18 +826,21 @@ func TestVerifyBlobs(t *testing.T) {
 		}
 		defer r.Close()
 		blobsDir := filepath.Join(r.root, "blobs")
+		// Missing blobs directory.
 		err = os.RemoveAll(blobsDir)
 		if err != nil {
 			t.Fatalf("RemoveAll blobs: %v", err)
 		}
 		err = r.Verify()
 		assertCorruptContains(t, err, "blobs directory missing")
+		// Regular file in place of blobs directory.
 		err = os.WriteFile(blobsDir, []byte("not a dir"), 0644)
 		if err != nil {
 			t.Fatalf("WriteFile blobs: %v", err)
 		}
 		err = r.Verify()
 		assertCorruptContains(t, err, "blobs path is not a directory")
+		// Symlink in place of blobs directory.
 		err = os.Remove(blobsDir)
 		if err != nil {
 			t.Fatalf("Remove blobs file: %v", err)

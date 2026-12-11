@@ -38,6 +38,7 @@ func TestInitAndOpen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Close: %v", err)
 	}
+	// Repository already exists in dir.
 	_, err = Init(dir)
 	if !errors.Is(err, ErrRepoExists) {
 		t.Fatalf("second Init: got %v, want ErrRepoExists", err)
@@ -54,10 +55,12 @@ func TestInitAndOpen(t *testing.T) {
 
 func TestOpenMissingRepo(t *testing.T) {
 	dir := t.TempDir()
+	// Empty directory has no .wikied directory.
 	_, err := Open(dir)
 	if !errors.Is(err, ErrRepoNotFound) {
 		t.Fatalf("Open empty dir: got %v, want ErrRepoNotFound", err)
 	}
+	// .wikied directory exists without wiki.db.
 	err = os.Mkdir(filepath.Join(dir, ".wikied"), 0755)
 	if err != nil {
 		t.Fatalf("Mkdir .wikied: %v", err)

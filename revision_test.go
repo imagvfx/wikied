@@ -12,6 +12,7 @@ func TestHistory(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
+	// Nonexistent page ID.
 	_, err = r.History("missing", 10, 0)
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("History: got %v, want ErrPageNotFound", err)
@@ -212,10 +213,12 @@ func TestRevision(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
+	// Nonexistent revision hash.
 	_, err = r.Revision("sha256:missing")
 	if !errors.Is(err, ErrRevisionNotFound) {
 		t.Fatalf("Revision(missing): got %v, want ErrRevisionNotFound", err)
 	}
+	// Empty revision hash.
 	_, err = r.Revision("")
 	if !errors.Is(err, ErrRevisionNotFound) {
 		t.Fatalf("Revision(empty): got %v, want ErrRevisionNotFound", err)
@@ -257,10 +260,12 @@ func TestText(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
+	// Nonexistent text hash.
 	_, err = r.Text("sha256:missing")
 	if !errors.Is(err, ErrTextNotFound) {
 		t.Fatalf("Text(missing): got %v, want ErrTextNotFound", err)
 	}
+	// Empty text hash.
 	_, err = r.Text("")
 	if !errors.Is(err, ErrTextNotFound) {
 		t.Fatalf("Text(empty hash): got %v, want ErrTextNotFound", err)
@@ -304,6 +309,7 @@ func TestText(t *testing.T) {
 	if got != "" {
 		t.Fatalf("Text(empty body): got %q, want empty", got)
 	}
+	// Delete revisions have an empty TextHash.
 	_, err = r.Text(revDelete.TextHash)
 	if !errors.Is(err, ErrTextNotFound) {
 		t.Fatalf("Text(delete): got %v, want ErrTextNotFound", err)

@@ -252,6 +252,7 @@ func TestRebuildRollbackOnCorruptRevision(t *testing.T) {
 	}
 	wantPages := snapshotPages(t, r)
 	wantRedirects := snapshotRedirects(t, r)
+	// Insert a revision with an unknown op so Rebuild fails and rolls back.
 	_, err = r.db.Exec(
 		`INSERT INTO revisions (rev_hash, page_id, parent_hash, op, slug, text_hash, author, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		"sha256:corrupt", rev.PageID, rev.RevHash, "bogus", "oz", rev.TextHash, "wizard", rev.Time.UTC().Format(time.RFC3339),
