@@ -39,30 +39,37 @@ func TestCreateAndGet(t *testing.T) {
 		!p.UpdatedAt.Equal(rev.Time) {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
+	// Duplicate active slug.
 	_, err = r.Create("defying_gravity", "dup", "elphaba")
 	if !errors.Is(err, ErrPageExists) {
 		t.Fatalf("Create: got %v, want ErrPageExists", err)
 	}
+	// Empty slug.
 	_, err = r.Create("", body, "elphaba")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Create: got %v, want ErrInvalidSlug", err)
 	}
+	// Unnormalized uppercase slug.
 	_, err = r.Create("Defying_Gravity", body, "elphaba")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Create: got %v, want ErrInvalidSlug", err)
 	}
+	// Whitespace-only author.
 	_, err = r.Create("중력을_벗어나", body, " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Create: got %v, want ErrInvalidAuthor", err)
 	}
+	// Nonexistent slug.
 	_, err = r.Get("missing")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Get: got %v, want ErrPageNotFound", err)
 	}
+	// Empty slug.
 	_, err = r.Get("")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Get: got %v, want ErrInvalidSlug", err)
 	}
+	// Unnormalized uppercase slug.
 	_, err = r.Get("Defying_Gravity")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Get: got %v, want ErrInvalidSlug", err)
@@ -86,10 +93,12 @@ func TestPage(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
+	// Nonexistent page ID.
 	_, err = r.Page("missing")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Page: got %v, want ErrPageNotFound", err)
 	}
+	// Empty page ID.
 	_, err = r.Page("")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Page: got %v, want ErrPageNotFound", err)
@@ -226,18 +235,22 @@ func TestEdit(t *testing.T) {
 		!p.UpdatedAt.Equal(revEdit.Time) {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
+	// Stale parent revision (head is now revEdit).
 	_, err = r.Edit(revCreate.PageID, revCreate.RevHash, "# stale\n", "glinda")
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Edit: got %v, want ErrConflict", err)
 	}
+	// Body unchanged from current head.
 	_, err = r.Edit(revCreate.PageID, revEdit.RevHash, body, "glinda")
 	if !errors.Is(err, ErrNoChange) {
 		t.Fatalf("Edit: got %v, want ErrNoChange", err)
 	}
+	// Nonexistent page ID.
 	_, err = r.Edit("missing", revEdit.RevHash, "# missing\n", "glinda")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Edit: got %v, want ErrPageNotFound", err)
 	}
+	// Whitespace-only author.
 	_, err = r.Edit(revCreate.PageID, revEdit.RevHash, "# bad\n", " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Edit: got %v, want ErrInvalidAuthor", err)
@@ -292,15 +305,17 @@ func TestRename(t *testing.T) {
 	if p.Slug != revMourns.Slug || p.HeadRev != revBack.RevHash {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
-	// Check error cases.
+	// Stale parent revision (head is now revBack).
 	_, err = r.Rename(revMourns.PageID, revThank.RevHash, "other", "glinda")
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Rename: got %v, want ErrConflict", err)
 	}
+	// Target slug matches current slug.
 	_, err = r.Rename(revMourns.PageID, revBack.RevHash, "no_one_mourns_the_wicked", "glinda")
 	if !errors.Is(err, ErrNoChange) {
 		t.Fatalf("Rename: got %v, want ErrNoChange", err)
 	}
+	// Target slug already belongs to another active page.
 	_, err = r.Create("중력을_벗어나", "# 중력을 벗어나\n", "elphaba")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -309,14 +324,17 @@ func TestRename(t *testing.T) {
 	if !errors.Is(err, ErrPageExists) {
 		t.Fatalf("Rename: got %v, want ErrPageExists", err)
 	}
+	// Nonexistent page ID.
 	_, err = r.Rename("missing", revBack.RevHash, "other", "glinda")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Rename: got %v, want ErrPageNotFound", err)
 	}
+	// Empty target slug.
 	_, err = r.Rename(revMourns.PageID, revBack.RevHash, "", "glinda")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Rename: got %v, want ErrInvalidSlug", err)
 	}
+	// Whitespace-only author.
 	_, err = r.Rename(revMourns.PageID, revBack.RevHash, "other", " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Rename: got %v, want ErrInvalidAuthor", err)
@@ -372,14 +390,17 @@ func TestDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
+	// Stale parent revision.
 	_, err = r.Delete(revNotice.PageID, "stale", "morrible")
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Delete: got %v, want ErrConflict", err)
 	}
+	// Nonexistent page ID.
 	_, err = r.Delete("missing", revNotice.RevHash, "morrible")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Delete: got %v, want ErrPageNotFound", err)
 	}
+	// Whitespace-only author.
 	_, err = r.Delete(revNotice.PageID, revNotice.RevHash, " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Delete: got %v, want ErrInvalidAuthor", err)
@@ -449,6 +470,7 @@ func TestRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
+	// Default original slug is now taken by another active page.
 	_, err = r.Restore(revCreate.PageID, revDeleteAgain.RevHash, "", "elphaba")
 	if !errors.Is(err, ErrPageExists) {
 		t.Fatalf("Restore: got %v, want ErrPageExists", err)
@@ -467,15 +489,17 @@ func TestRestore(t *testing.T) {
 	if p.PageID != revCreate.PageID || p.Slug != revNoGoodDeed.Slug || p.HeadRev != revNoGoodDeed.RevHash || p.Body != body {
 		t.Fatalf("Get: unexpected page: %+v", p)
 	}
-	// Check remaining error cases.
+	// Nonexistent page ID.
 	_, err = r.Restore("missing", revNoGoodDeed.RevHash, "", "elphaba")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Restore: got %v, want ErrPageNotFound", err)
 	}
+	// Target slug starts with "@".
 	_, err = r.Restore(revCreate.PageID, revNoGoodDeed.RevHash, "@bad", "elphaba")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Restore: got %v, want ErrInvalidSlug", err)
 	}
+	// Whitespace-only author.
 	_, err = r.Restore(revCreate.PageID, revNoGoodDeed.RevHash, "", " ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Fatalf("Restore: got %v, want ErrInvalidAuthor", err)
@@ -562,11 +586,12 @@ func TestDeleted(t *testing.T) {
 	if len(got) != 1 || got[0].PageID != createNew.PageID {
 		t.Fatalf("Deleted after Restore: unexpected pages: %+v", got)
 	}
-	// Check invalid slug error cases.
+	// Empty slug.
 	_, err = r.Deleted("")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Deleted: got %v, want ErrInvalidSlug", err)
 	}
+	// Slug contains slash.
 	_, err = r.Deleted("a/b")
 	if !errors.Is(err, ErrInvalidSlug) {
 		t.Fatalf("Deleted: got %v, want ErrInvalidSlug", err)
