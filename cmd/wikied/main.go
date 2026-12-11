@@ -65,6 +65,10 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return runShow(rest[1:], stdout)
 	case "blob":
 		return runBlob(rest[1:], stdin, stdout)
+	case "verify":
+		return runVerify(rest[1:], stdout)
+	case "rebuild":
+		return runRebuild(rest[1:], stdout)
 	default:
 		return fmt.Errorf("unknown command %q", rest[0])
 	}
