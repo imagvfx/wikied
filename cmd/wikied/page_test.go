@@ -518,3 +518,112 @@ func TestRename(t *testing.T) {
 		t.Errorf("unknown flag err = %q", err.Error())
 	}
 }
+
+func TestDelete(t *testing.T) {
+	c := newCLITest(t)
+	t.Setenv("WIKIED_AUTHOR", "elphaba")
+	// Outside a repository.
+	_, err := c.run("delete", "oz")
+	if !errors.Is(err, wikied.ErrRepoNotFound) {
+		t.Fatalf("outside repo: got %v, want ErrRepoNotFound", err)
+	}
+	c.mustRun("init")
+	c.mustRunWithInput("# Oz\n", "create", "defying_gravity")
+	// Delete with slug normalization and explicit author.
+	out := c.mustRun("delete", "-author", " glinda ", "  Defying  Gravity ")
+	r, err := wikied.Open(c.dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	_, err = r.Get("defying_gravity")
+	if !errors.Is(err, wikied.ErrPageNotFound) {
+		t.Fatalf("Get after delete: got %v, want ErrPageNotFound", err)
+	}
+	deleted, err := r.Deleted("defying_gravity")
+	if err != nil {
+		t.Fatalf("Deleted: %v", err)
+	}
+	if len(deleted) != 1 {
+		t.Fatalf("Deleted len = %d, want 1", len(deleted))
+	}
+	wantOut := fmt.Sprintf("deleted %s %s\n", deleted[0].Slug, deleted[0].HeadRev)
+	if out != wantOut {
+		t.Errorf("delete out = %q, want %q", out, wantOut)
+	}
+	rev, err := r.Revision(deleted[0].HeadRev)
+	if err != nil {
+		t.Fatalf("Revision: %v", err)
+	}
+	if rev.Author != "glinda" {
+		t.Errorf("author = %q, want %q", rev.Author, "glinda")
+	}
+	// Delete via old redirect slug from a nested directory.
+	c.mustRunWithInput("# Popular\n", "create", "popular")
+	c.mustRun("rename", "popular", "for_good")
+	nested := filepath.Join(c.dir, "emerald", "gate")
+	err = os.MkdirAll(nested, 0755)
+	if err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	t.Chdir(nested)
+	out = c.mustRun("delete", "Popular")
+	deleted, err = r.Deleted("for_good")
+	if err != nil {
+		t.Fatalf("Deleted for_good: %v", err)
+	}
+	if len(deleted) != 1 {
+		t.Fatalf("Deleted for_good len = %d, want 1", len(deleted))
+	}
+	wantOut = fmt.Sprintf("deleted %s %s\n", deleted[0].Slug, deleted[0].HeadRev)
+	if out != wantOut {
+		t.Errorf("delete redirect out = %q, want %q", out, wantOut)
+	}
+	// Already deleted page.
+	_, err = c.run("delete", "for_good")
+	if !errors.Is(err, wikied.ErrPageNotFound) {
+		t.Errorf("already deleted: got %v, want ErrPageNotFound", err)
+	}
+	// Nonexistent page.
+	_, err = c.run("delete", "missing")
+	if !errors.Is(err, wikied.ErrPageNotFound) {
+		t.Errorf("missing: got %v, want ErrPageNotFound", err)
+	}
+	// Slug contains slash.
+	_, err = c.run("delete", "bad/slug")
+	if !errors.Is(err, wikied.ErrInvalidSlug) {
+		t.Errorf("invalid slug: got %v, want ErrInvalidSlug", err)
+	}
+	// Explicit blank author flag.
+	_, err = c.run("delete", "-author", "   ", "for_good")
+	if !errors.Is(err, wikied.ErrInvalidAuthor) {
+		t.Errorf("invalid author: got %v, want ErrInvalidAuthor", err)
+	}
+	for _, helpFlag := range []string{"-h", "--help"} {
+		out = c.mustRun("delete", helpFlag)
+		if out != deleteUsage+"\n" {
+			t.Errorf("delete %s out = %q, want %q", helpFlag, out, deleteUsage+"\n")
+		}
+	}
+	badArgsList := [][]string{
+		{"delete"},           // missing required slug argument
+		{"delete", "a", "b"}, // too many positional arguments
+	}
+	for _, badArgs := range badArgsList {
+		_, err = c.run(badArgs...)
+		if err == nil {
+			t.Fatalf("%v: got nil error", badArgs)
+		}
+		if !strings.Contains(err.Error(), deleteUsage) {
+			t.Errorf("%v err = %q, want %q", badArgs, err.Error(), deleteUsage)
+		}
+	}
+	// Undefined flag.
+	_, err = c.run("delete", "-unknown", "for_good")
+	if err == nil {
+		t.Fatal("unknown flag: got nil error")
+	}
+	if !strings.Contains(err.Error(), "flag provided but not defined: -unknown") {
+		t.Errorf("unknown flag err = %q", err.Error())
+	}
+}

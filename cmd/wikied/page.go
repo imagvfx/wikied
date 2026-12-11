@@ -17,6 +17,7 @@ const (
 	getUsage    = "usage: wikied get <slug>"
 	editUsage   = "usage: wikied edit [-author name] [-file path] <slug>"
 	renameUsage = "usage: wikied rename [-author name] <old-slug> <new-slug>"
+	deleteUsage = "usage: wikied delete [-author name] <slug>"
 )
 
 // runCreate creates a new page from stdin or a file after normalizing the slug.
@@ -278,5 +279,51 @@ func runRename(args []string, stdout io.Writer) error {
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "renamed %s %s\n", rev.Slug, rev.RevHash)
+	return err
+}
+
+// runDelete marks an active page as deleted after normalizing the slug.
+func runDelete(args []string, stdout io.Writer) error {
+	// Parse flags and arguments.
+	fs := flag.NewFlagSet("delete", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var flagAuthor string
+	fs.StringVar(&flagAuthor, "author", "", "author name")
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stdout, deleteUsage)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rest := fs.Args()
+	if len(rest) != 1 {
+		return errors.New(deleteUsage)
+	}
+	// Normalize slug and author.
+	slug, err := wikied.NormalizeSlug(rest[0])
+	if err != nil {
+		return err
+	}
+	author, err := resolveAuthor(flagAuthor)
+	if err != nil {
+		return err
+	}
+	// Open repository and delete page.
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	p, err := r.Get(slug)
+	if err != nil {
+		return err
+	}
+	rev, err := r.Delete(p.PageID, p.HeadRev, author)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "deleted %s %s\n", rev.Slug, rev.RevHash)
 	return err
 }
