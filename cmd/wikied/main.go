@@ -45,6 +45,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return nil
 	case "init":
 		return runInit(rest[1:], stdout)
+	case "create":
+		return runCreate(rest[1:], stdin, stdout)
 	default:
 		return fmt.Errorf("unknown command %q", rest[0])
 	}
@@ -86,6 +88,14 @@ func findRepoRoot(startDir string) (string, error) {
 		}
 		dir = parent
 	}
+}
+
+func openRepo() (*wikied.Repo, error) {
+	root, err := findRepoRoot(".")
+	if err != nil {
+		return nil, err
+	}
+	return wikied.Open(root)
 }
 
 // resolveAuthor determines the author name from flagAuthor, WIKIED_AUTHOR,
