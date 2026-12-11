@@ -59,6 +59,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return runRestore(rest[1:], stdout)
 	case "list":
 		return runList(rest[1:], stdout)
+	case "log":
+		return runLog(rest[1:], stdout)
 	default:
 		return fmt.Errorf("unknown command %q", rest[0])
 	}
