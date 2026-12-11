@@ -10,7 +10,10 @@ import (
 	"github.com/imagvfx/wikied"
 )
 
-const createUsage = "usage: wikied create [-author name] [-file path] <slug>"
+const (
+	createUsage = "usage: wikied create [-author name] [-file path] <slug>"
+	getUsage    = "usage: wikied get <slug>"
+)
 
 // runCreate creates a new page from stdin or a file after normalizing the slug.
 func runCreate(args []string, stdin io.Reader, stdout io.Writer) error {
@@ -73,4 +76,40 @@ func readBody(filePath string, stdin io.Reader) (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+// runGet writes the current body of a page to stdout after normalizing the
+// slug.
+func runGet(args []string, stdout io.Writer) error {
+	// Parse flags and arguments.
+	fs := flag.NewFlagSet("get", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stdout, getUsage)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rest := fs.Args()
+	if len(rest) != 1 {
+		return errors.New(getUsage)
+	}
+	// Normalize slug and fetch page.
+	slug, err := wikied.NormalizeSlug(rest[0])
+	if err != nil {
+		return err
+	}
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	p, err := r.Get(slug)
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(stdout, p.Body)
+	return err
 }

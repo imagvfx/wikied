@@ -129,3 +129,82 @@ func TestCreate(t *testing.T) {
 		t.Errorf("unknown flag err = %q", err.Error())
 	}
 }
+
+func TestGet(t *testing.T) {
+	c := newCLITest(t)
+	t.Setenv("WIKIED_AUTHOR", "elphaba")
+	// Outside a repository.
+	_, err := c.run("get", "oz")
+	if !errors.Is(err, wikied.ErrRepoNotFound) {
+		t.Fatalf("outside repo: got %v, want ErrRepoNotFound", err)
+	}
+	c.mustRun("init")
+	// Create pages and verify verbatim output with slug normalization.
+	body := "# Defying Gravity\n"
+	c.mustRunWithInput(body, "create", "defying_gravity")
+	out := c.mustRun("get", "  Defying  Gravity ")
+	if out != body {
+		t.Errorf("get normalized out = %q, want %q", out, body)
+	}
+	noNewline := "You're gonna be popular."
+	c.mustRunWithInput(noNewline, "create", "중력을_벗어나")
+	out = c.mustRun("get", norm.NFD.String("중력을 벗어나"))
+	if out != noNewline {
+		t.Errorf("get nfd out = %q, want %q", out, noNewline)
+	}
+	// Follow redirect after rename and work from a nested directory.
+	r, err := wikied.Open(c.dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	p, err := r.Get("defying_gravity")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	_, err = r.Rename(p.PageID, p.HeadRev, "unlimited", "elphaba")
+	if err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	nested := filepath.Join(c.dir, "shiz", "dorm")
+	err = os.MkdirAll(nested, 0755)
+	if err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	t.Chdir(nested)
+	out = c.mustRun("get", "Defying Gravity")
+	if out != body {
+		t.Errorf("get redirect out = %q, want %q", out, body)
+	}
+	// Error cases.
+	_, err = c.run("get", "missing")
+	if !errors.Is(err, wikied.ErrPageNotFound) {
+		t.Errorf("missing: got %v, want ErrPageNotFound", err)
+	}
+	_, err = c.run("get", "bad/slug")
+	if !errors.Is(err, wikied.ErrInvalidSlug) {
+		t.Errorf("invalid slug: got %v, want ErrInvalidSlug", err)
+	}
+	for _, helpFlag := range []string{"-h", "--help"} {
+		out = c.mustRun("get", helpFlag)
+		if out != getUsage+"\n" {
+			t.Errorf("get %s out = %q, want %q", helpFlag, out, getUsage+"\n")
+		}
+	}
+	for _, badArgs := range [][]string{{"get"}, {"get", "a", "b"}} {
+		_, err = c.run(badArgs...)
+		if err == nil {
+			t.Fatalf("%v: got nil error", badArgs)
+		}
+		if !strings.Contains(err.Error(), getUsage) {
+			t.Errorf("%v err = %q, want %q", badArgs, err.Error(), getUsage)
+		}
+	}
+	_, err = c.run("get", "-unknown", "unlimited")
+	if err == nil {
+		t.Fatal("unknown flag: got nil error")
+	}
+	if !strings.Contains(err.Error(), "flag provided but not defined: -unknown") {
+		t.Errorf("unknown flag err = %q", err.Error())
+	}
+}
