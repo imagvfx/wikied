@@ -30,21 +30,21 @@ func TestNormalizeSlug(t *testing.T) {
 		}
 	}
 	invalid := []string{
-		"",
-		"   ",
-		"___",
-		".",
-		"..",
-		"_._",
-		"act1/popular",
-		"/popular",
-		"popular/",
-		"///",
-		"@system",
-		"_@static",
-		"a\nb",
-		"a\tb",
-		string([]byte{0xff, 0xfe}),
+		"",                         // empty
+		"   ",                      // whitespace only
+		"___",                      // underscores only
+		".",                        // dot not allowed
+		"..",                       // dot-dot not allowed
+		"_._",                      // normalizes to "."
+		"act1/popular",             // contains slash
+		"/popular",                 // leading slash
+		"popular/",                 // trailing slash
+		"///",                      // slashes only
+		"@system",                  // starts with "@"
+		"_@static",                 // starts with "@" after trimming "_"
+		"a\nb",                     // newline control character
+		"a\tb",                     // tab control character
+		string([]byte{0xff, 0xfe}), // invalid UTF-8
 	}
 	for _, in := range invalid {
 		got, err := NormalizeSlug(in)

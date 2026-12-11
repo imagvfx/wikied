@@ -52,13 +52,13 @@ func TestParseDigest(t *testing.T) {
 		t.Errorf("parseDigest valid: got %v, want %v", got, want)
 	}
 	invalid := []string{
-		"",
-		"missing",
-		"md5:" + strings.Repeat("a", 32),
-		"sha256:short",
-		"sha256:" + strings.Repeat("A", 64),
-		"sha256:" + strings.Repeat("g", 64),
-		"sha256:../etc/passwd",
+		"",                                  // empty
+		"missing",                           // missing algorithm prefix
+		"md5:" + strings.Repeat("a", 32),    // unsupported algorithm
+		"sha256:short",                      // wrong hex length
+		"sha256:" + strings.Repeat("A", 64), // uppercase hex
+		"sha256:" + strings.Repeat("g", 64), // non-hex character
+		"sha256:../etc/passwd",              // path traversal / non-hex
 	}
 	for _, s := range invalid {
 		_, err = parseDigest(s)

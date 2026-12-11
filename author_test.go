@@ -25,12 +25,12 @@ func TestNormalizeAuthor(t *testing.T) {
 		}
 	}
 	invalid := []string{
-		"",
-		"   ",
-		"elphaba\nglinda",
-		"elphaba\n",
-		"\telphaba",
-		string([]byte{0xff, 0xfe}),
+		"",                         // empty
+		"   ",                      // whitespace only
+		"elphaba\nglinda",          // internal newline
+		"elphaba\n",                // trailing newline
+		"\telphaba",                // leading tab control character
+		string([]byte{0xff, 0xfe}), // invalid UTF-8
 	}
 	for _, in := range invalid {
 		got, err := NormalizeAuthor(in)
@@ -45,6 +45,7 @@ func TestValidateAuthor(t *testing.T) {
 	if err != nil {
 		t.Errorf("validateAuthor valid: %v", err)
 	}
+	// Reject unnormalized leading and trailing whitespace.
 	err = validateAuthor(" elphaba ")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Errorf("validateAuthor whitespace: got %v, want ErrInvalidAuthor", err)
