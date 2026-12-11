@@ -51,6 +51,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return runGet(rest[1:], stdout)
 	case "edit":
 		return runEdit(rest[1:], stdin, stdout)
+	case "rename":
+		return runRename(rest[1:], stdout)
 	default:
 		return fmt.Errorf("unknown command %q", rest[0])
 	}

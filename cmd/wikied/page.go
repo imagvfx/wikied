@@ -16,6 +16,7 @@ const (
 	createUsage = "usage: wikied create [-author name] [-file path] <slug>"
 	getUsage    = "usage: wikied get <slug>"
 	editUsage   = "usage: wikied edit [-author name] [-file path] <slug>"
+	renameUsage = "usage: wikied rename [-author name] <old-slug> <new-slug>"
 )
 
 // runCreate creates a new page from stdin or a file after normalizing the slug.
@@ -228,4 +229,54 @@ func editInEditor(initial string, stdin io.Reader, stdout io.Writer) (string, er
 		return "", err
 	}
 	return string(data), nil
+}
+
+// runRename moves an existing page to a new slug after normalizing both slugs.
+func runRename(args []string, stdout io.Writer) error {
+	// Parse flags and arguments.
+	fs := flag.NewFlagSet("rename", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var flagAuthor string
+	fs.StringVar(&flagAuthor, "author", "", "author name")
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stdout, renameUsage)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rest := fs.Args()
+	if len(rest) != 2 {
+		return errors.New(renameUsage)
+	}
+	// Normalize slugs and author.
+	oldSlug, err := wikied.NormalizeSlug(rest[0])
+	if err != nil {
+		return err
+	}
+	newSlug, err := wikied.NormalizeSlug(rest[1])
+	if err != nil {
+		return err
+	}
+	author, err := resolveAuthor(flagAuthor)
+	if err != nil {
+		return err
+	}
+	// Open repository and rename page.
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	p, err := r.Get(oldSlug)
+	if err != nil {
+		return err
+	}
+	rev, err := r.Rename(p.PageID, p.HeadRev, newSlug, author)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "renamed %s %s\n", rev.Slug, rev.RevHash)
+	return err
 }

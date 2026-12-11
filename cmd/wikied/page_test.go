@@ -409,3 +409,112 @@ func TestEdit(t *testing.T) {
 		t.Errorf("unknown flag err = %q", err.Error())
 	}
 }
+
+func TestRename(t *testing.T) {
+	c := newCLITest(t)
+	t.Setenv("WIKIED_AUTHOR", "elphaba")
+	// Outside a repository.
+	_, err := c.run("rename", "old", "new")
+	if !errors.Is(err, wikied.ErrRepoNotFound) {
+		t.Fatalf("outside repo: got %v, want ErrRepoNotFound", err)
+	}
+	c.mustRun("init")
+	c.mustRunWithInput("# Oz\n", "create", "defying_gravity")
+	c.mustRunWithInput("# Popular\n", "create", "popular")
+	// Rename with slug normalization and explicit author.
+	out := c.mustRun("rename", "-author", " glinda ", "  Defying  Gravity ", norm.NFD.String("중력을 벗어나"))
+	r, err := wikied.Open(c.dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	p, err := r.Get("중력을_벗어나")
+	if err != nil {
+		t.Fatalf("Get renamed: %v", err)
+	}
+	wantOut := fmt.Sprintf("renamed %s %s\n", p.Slug, p.HeadRev)
+	if out != wantOut {
+		t.Errorf("rename out = %q, want %q", out, wantOut)
+	}
+	rev, err := r.Revision(p.HeadRev)
+	if err != nil {
+		t.Fatalf("Revision: %v", err)
+	}
+	if rev.Author != "glinda" {
+		t.Errorf("author = %q, want %q", rev.Author, "glinda")
+	}
+	// Rename via old redirect slug from a nested directory.
+	nested := filepath.Join(c.dir, "shiz", "hall")
+	err = os.MkdirAll(nested, 0755)
+	if err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	t.Chdir(nested)
+	out = c.mustRun("rename", "defying_gravity", "Unlimited")
+	p, err = r.Get("unlimited")
+	if err != nil {
+		t.Fatalf("Get redirected rename: %v", err)
+	}
+	wantOut = fmt.Sprintf("renamed %s %s\n", p.Slug, p.HeadRev)
+	if out != wantOut {
+		t.Errorf("rename redirect out = %q, want %q", out, wantOut)
+	}
+	// Rename to same slug.
+	_, err = c.run("rename", "unlimited", "UNLIMITED")
+	if !errors.Is(err, wikied.ErrNoChange) {
+		t.Errorf("same slug: got %v, want ErrNoChange", err)
+	}
+	// Target slug already exists.
+	_, err = c.run("rename", "unlimited", "popular")
+	if !errors.Is(err, wikied.ErrPageExists) {
+		t.Errorf("target exists: got %v, want ErrPageExists", err)
+	}
+	// Source page does not exist.
+	_, err = c.run("rename", "missing", "new_slug")
+	if !errors.Is(err, wikied.ErrPageNotFound) {
+		t.Errorf("missing: got %v, want ErrPageNotFound", err)
+	}
+	// Invalid old slug.
+	_, err = c.run("rename", "bad/slug", "new_slug")
+	if !errors.Is(err, wikied.ErrInvalidSlug) {
+		t.Errorf("invalid old slug: got %v, want ErrInvalidSlug", err)
+	}
+	// Invalid new slug.
+	_, err = c.run("rename", "unlimited", "bad/slug")
+	if !errors.Is(err, wikied.ErrInvalidSlug) {
+		t.Errorf("invalid new slug: got %v, want ErrInvalidSlug", err)
+	}
+	// Explicit blank author flag.
+	_, err = c.run("rename", "-author", "   ", "unlimited", "new_slug")
+	if !errors.Is(err, wikied.ErrInvalidAuthor) {
+		t.Errorf("invalid author: got %v, want ErrInvalidAuthor", err)
+	}
+	for _, helpFlag := range []string{"-h", "--help"} {
+		out = c.mustRun("rename", helpFlag)
+		if out != renameUsage+"\n" {
+			t.Errorf("rename %s out = %q, want %q", helpFlag, out, renameUsage+"\n")
+		}
+	}
+	badArgsList := [][]string{
+		{"rename"},                // missing both slug arguments
+		{"rename", "a"},           // missing new slug argument
+		{"rename", "a", "b", "c"}, // too many positional arguments
+	}
+	for _, badArgs := range badArgsList {
+		_, err = c.run(badArgs...)
+		if err == nil {
+			t.Fatalf("%v: got nil error", badArgs)
+		}
+		if !strings.Contains(err.Error(), renameUsage) {
+			t.Errorf("%v err = %q, want %q", badArgs, err.Error(), renameUsage)
+		}
+	}
+	// Undefined flag.
+	_, err = c.run("rename", "-unknown", "unlimited", "new_slug")
+	if err == nil {
+		t.Fatal("unknown flag: got nil error")
+	}
+	if !strings.Contains(err.Error(), "flag provided but not defined: -unknown") {
+		t.Errorf("unknown flag err = %q", err.Error())
+	}
+}
