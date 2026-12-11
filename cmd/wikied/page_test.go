@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -215,6 +217,191 @@ func TestGet(t *testing.T) {
 	}
 	// Undefined flag.
 	_, err = c.run("get", "-unknown", "unlimited")
+	if err == nil {
+		t.Fatal("unknown flag: got nil error")
+	}
+	if !strings.Contains(err.Error(), "flag provided but not defined: -unknown") {
+		t.Errorf("unknown flag err = %q", err.Error())
+	}
+}
+
+func TestEdit(t *testing.T) {
+	c := newCLITest(t)
+	t.Setenv("WIKIED_AUTHOR", "elphaba")
+	// Outside a repository.
+	_, err := c.runWithInput("updated\n", "edit", "oz")
+	if !errors.Is(err, wikied.ErrRepoNotFound) {
+		t.Fatalf("outside repo: got %v, want ErrRepoNotFound", err)
+	}
+	c.mustRun("init")
+	c.mustRunWithInput("# Defying Gravity\n", "create", "defying_gravity")
+	// Edit from stdin with slug normalization.
+	v2 := "# Defying Gravity\n\nI'm through accepting limits.\n"
+	out := c.mustRunWithInput(v2, "edit", "  Defying  Gravity ")
+	r, err := wikied.Open(c.dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	p, err := r.Get("defying_gravity")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	wantOut := fmt.Sprintf("edited %s %s\n", p.Slug, p.HeadRev)
+	if out != wantOut {
+		t.Errorf("edit stdin out = %q, want %q", out, wantOut)
+	}
+	if p.Body != v2 {
+		t.Errorf("body = %q, want %q", p.Body, v2)
+	}
+	rev, err := r.Revision(p.HeadRev)
+	if err != nil {
+		t.Fatalf("Revision: %v", err)
+	}
+	if rev.Author != "elphaba" {
+		t.Errorf("author = %q, want %q", rev.Author, "elphaba")
+	}
+	// Edit from file with explicit author and NFD slug.
+	v3 := "# Defying Gravity\n\nSome things I cannot change.\n"
+	filePath := filepath.Join(c.dir, "edit.md")
+	err = os.WriteFile(filePath, []byte(v3), 0644)
+	if err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	c.mustRunWithInput("initial\n", "create", "중력을_벗어나")
+	out = c.mustRun("edit", "-author", " glinda ", "-file", filePath, norm.NFD.String("중력을 벗어나"))
+	p2, err := r.Get("중력을_벗어나")
+	if err != nil {
+		t.Fatalf("Get nfd: %v", err)
+	}
+	wantOut = fmt.Sprintf("edited %s %s\n", p2.Slug, p2.HeadRev)
+	if out != wantOut {
+		t.Errorf("edit file out = %q, want %q", out, wantOut)
+	}
+	if p2.Body != v3 {
+		t.Errorf("file body = %q, want %q", p2.Body, v3)
+	}
+	rev2, err := r.Revision(p2.HeadRev)
+	if err != nil {
+		t.Fatalf("Revision nfd: %v", err)
+	}
+	if rev2.Author != "glinda" {
+		t.Errorf("author = %q, want %q", rev2.Author, "glinda")
+	}
+	// Edit via $EDITOR on a TTY stdin.
+	alwaysTTY := func(io.Reader) bool { return true }
+	editorScript := filepath.Join(c.dir, "editor.sh")
+	err = os.WriteFile(editorScript, []byte("#!/bin/sh\nprintf 'edited via editor\\n' >> \"$1\"\n"), 0755)
+	if err != nil {
+		t.Fatalf("WriteFile editor: %v", err)
+	}
+	t.Setenv("EDITOR", editorScript)
+	var buf bytes.Buffer
+	err = runEditWith([]string{"defying_gravity"}, strings.NewReader(""), &buf, alwaysTTY)
+	if err != nil {
+		t.Fatalf("edit via EDITOR: %v", err)
+	}
+	p, err = r.Get("defying_gravity")
+	if err != nil {
+		t.Fatalf("Get after editor: %v", err)
+	}
+	wantEditorBody := v2 + "edited via editor\n"
+	if p.Body != wantEditorBody {
+		t.Errorf("editor body = %q, want %q", p.Body, wantEditorBody)
+	}
+	wantOut = fmt.Sprintf("edited %s %s\n", p.Slug, p.HeadRev)
+	if buf.String() != wantOut {
+		t.Errorf("editor out = %q, want %q", buf.String(), wantOut)
+	}
+	// $EDITOR leaves file unchanged.
+	t.Setenv("EDITOR", "true")
+	buf.Reset()
+	err = runEditWith([]string{"defying_gravity"}, strings.NewReader(""), &buf, alwaysTTY)
+	if !errors.Is(err, wikied.ErrNoChange) {
+		t.Errorf("unchanged editor: got %v, want ErrNoChange", err)
+	}
+	// $EDITOR fails with non-zero exit status.
+	t.Setenv("EDITOR", "false")
+	err = runEditWith([]string{"defying_gravity"}, strings.NewReader(""), &buf, alwaysTTY)
+	if err == nil {
+		t.Error("failing editor: got nil error")
+	}
+	// $EDITOR is unset on a TTY stdin.
+	t.Setenv("EDITOR", "")
+	err = runEditWith([]string{"defying_gravity"}, strings.NewReader(""), &buf, alwaysTTY)
+	if err == nil || !strings.Contains(err.Error(), "EDITOR") {
+		t.Errorf("unset editor: got %v, want EDITOR error", err)
+	}
+	// Follow redirect after rename with -file - from a nested directory.
+	_, err = r.Rename(p.PageID, p.HeadRev, "unlimited", "elphaba")
+	if err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	nested := filepath.Join(c.dir, "emerald", "tower")
+	err = os.MkdirAll(nested, 0755)
+	if err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	t.Chdir(nested)
+	v4 := "Together we're unlimited.\n"
+	out = c.mustRunWithInput(v4, "edit", "-file", "-", "Defying Gravity")
+	p, err = r.Get("unlimited")
+	if err != nil {
+		t.Fatalf("Get redirected: %v", err)
+	}
+	wantOut = fmt.Sprintf("edited %s %s\n", p.Slug, p.HeadRev)
+	if out != wantOut {
+		t.Errorf("edit redirect out = %q, want %q", out, wantOut)
+	}
+	if p.Body != v4 {
+		t.Errorf("redirect body = %q, want %q", p.Body, v4)
+	}
+	// Same body produces no change.
+	_, err = c.runWithInput(v4, "edit", "unlimited")
+	if !errors.Is(err, wikied.ErrNoChange) {
+		t.Errorf("no change: got %v, want ErrNoChange", err)
+	}
+	// Nonexistent page.
+	_, err = c.runWithInput("x", "edit", "missing")
+	if !errors.Is(err, wikied.ErrPageNotFound) {
+		t.Errorf("missing: got %v, want ErrPageNotFound", err)
+	}
+	// Slug contains slash.
+	_, err = c.runWithInput("x", "edit", "bad/slug")
+	if !errors.Is(err, wikied.ErrInvalidSlug) {
+		t.Errorf("invalid slug: got %v, want ErrInvalidSlug", err)
+	}
+	// Explicit blank author flag.
+	_, err = c.runWithInput("x", "edit", "-author", "   ", "unlimited")
+	if !errors.Is(err, wikied.ErrInvalidAuthor) {
+		t.Errorf("invalid author: got %v, want ErrInvalidAuthor", err)
+	}
+	// Input file does not exist.
+	_, err = c.run("edit", "-file", "missing.md", "unlimited")
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing file: got %v, want os.ErrNotExist", err)
+	}
+	for _, helpFlag := range []string{"-h", "--help"} {
+		out = c.mustRun("edit", helpFlag)
+		if out != editUsage+"\n" {
+			t.Errorf("edit %s out = %q, want %q", helpFlag, out, editUsage+"\n")
+		}
+	}
+	badEditArgs := [][]string{
+		{"edit"},           // missing required slug argument
+		{"edit", "a", "b"}, // too many positional arguments
+	}
+	for _, badArgs := range badEditArgs {
+		_, err = c.run(badArgs...)
+		if err == nil {
+			t.Fatalf("%v: got nil error", badArgs)
+		}
+		if !strings.Contains(err.Error(), editUsage) {
+			t.Errorf("%v err = %q, want %q", badArgs, err.Error(), editUsage)
+		}
+	}
+	// Undefined flag.
+	_, err = c.run("edit", "-unknown", "unlimited")
 	if err == nil {
 		t.Fatal("unknown flag: got nil error")
 	}

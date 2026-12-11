@@ -49,6 +49,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return runCreate(rest[1:], stdin, stdout)
 	case "get":
 		return runGet(rest[1:], stdout)
+	case "edit":
+		return runEdit(rest[1:], stdin, stdout)
 	default:
 		return fmt.Errorf("unknown command %q", rest[0])
 	}

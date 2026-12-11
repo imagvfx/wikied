@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"strings"
 
 	"github.com/imagvfx/wikied"
 )
@@ -13,6 +15,7 @@ import (
 const (
 	createUsage = "usage: wikied create [-author name] [-file path] <slug>"
 	getUsage    = "usage: wikied get <slug>"
+	editUsage   = "usage: wikied edit [-author name] [-file path] <slug>"
 )
 
 // runCreate creates a new page from stdin or a file after normalizing the slug.
@@ -112,4 +115,117 @@ func runGet(args []string, stdout io.Writer) error {
 	}
 	_, err = io.WriteString(stdout, p.Body)
 	return err
+}
+
+// runEdit updates an existing page from a file, stdin, or $EDITOR.
+func runEdit(args []string, stdin io.Reader, stdout io.Writer) error {
+	return runEditWith(args, stdin, stdout, isTerminal)
+}
+
+func runEditWith(args []string, stdin io.Reader, stdout io.Writer, checkTTY func(io.Reader) bool) error {
+	// Parse flags and arguments.
+	fs := flag.NewFlagSet("edit", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var flagAuthor, flagFile string
+	fs.StringVar(&flagAuthor, "author", "", "author name")
+	fs.StringVar(&flagFile, "file", "", "read body from file")
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stdout, editUsage)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rest := fs.Args()
+	if len(rest) != 1 {
+		return errors.New(editUsage)
+	}
+	// Normalize slug and author.
+	slug, err := wikied.NormalizeSlug(rest[0])
+	if err != nil {
+		return err
+	}
+	author, err := resolveAuthor(flagAuthor)
+	if err != nil {
+		return err
+	}
+	// Open repository and load current page.
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	p, err := r.Get(slug)
+	if err != nil {
+		return err
+	}
+	// Read updated body from file, $EDITOR, or stdin.
+	var body string
+	if flagFile != "" {
+		body, err = readBody(flagFile, stdin)
+	} else if checkTTY != nil && checkTTY(stdin) {
+		body, err = editInEditor(p.Body, stdin, stdout)
+	} else {
+		body, err = readBody("", stdin)
+	}
+	if err != nil {
+		return err
+	}
+	// Save revision and report result.
+	rev, err := r.Edit(p.PageID, p.HeadRev, body, author)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "edited %s %s\n", rev.Slug, rev.RevHash)
+	return err
+}
+
+func isTerminal(r io.Reader) bool {
+	f, ok := r.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeCharDevice != 0
+}
+
+// editInEditor writes initial to a temporary file, runs $EDITOR on it, and
+// returns the resulting file contents.
+func editInEditor(initial string, stdin io.Reader, stdout io.Writer) (string, error) {
+	editor := strings.TrimSpace(os.Getenv("EDITOR"))
+	if editor == "" {
+		return "", errors.New("EDITOR is not set")
+	}
+	tmp, err := os.CreateTemp("", "wikied-*.md")
+	if err != nil {
+		return "", err
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	_, err = io.WriteString(tmp, initial)
+	if err != nil {
+		tmp.Close()
+		return "", err
+	}
+	err = tmp.Close()
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.Command("sh", "-c", editor+` "$1"`, "wikied", tmpPath)
+	cmd.Stdin = stdin
+	cmd.Stdout = stdout
+	cmd.Stderr = os.Stderr
+	err = cmd.Run()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(tmpPath)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
 }
