@@ -44,6 +44,9 @@ func TestCreateAndGet(t *testing.T) {
 	if !errors.Is(err, ErrPageExists) {
 		t.Fatalf("Create: got %v, want ErrPageExists", err)
 	}
+	if err.Error() != "page already exists: defying_gravity" {
+		t.Errorf("Create err = %q", err.Error())
+	}
 	// Empty slug.
 	_, err = r.Create("", body, "elphaba")
 	if !errors.Is(err, ErrInvalidSlug) {
@@ -63,6 +66,9 @@ func TestCreateAndGet(t *testing.T) {
 	_, err = r.Get("missing")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Get: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("Get err = %q", err.Error())
 	}
 	// Empty slug.
 	_, err = r.Get("")
@@ -98,10 +104,16 @@ func TestPage(t *testing.T) {
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Page: got %v, want ErrPageNotFound", err)
 	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("Page(missing) err = %q", err.Error())
+	}
 	// Empty page ID.
 	_, err = r.Page("")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Page: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found" {
+		t.Errorf("Page(empty) err = %q", err.Error())
 	}
 	// Create, edit, and rename an active page.
 	revCreate, err := r.Create("popular", "# Popular\n", "glinda")
@@ -240,6 +252,9 @@ func TestEdit(t *testing.T) {
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Edit: got %v, want ErrConflict", err)
 	}
+	if err.Error() != "revision conflict: "+revCreate.PageID {
+		t.Errorf("Edit conflict err = %q", err.Error())
+	}
 	// Body unchanged from current head.
 	_, err = r.Edit(revCreate.PageID, revEdit.RevHash, body, "glinda")
 	if !errors.Is(err, ErrNoChange) {
@@ -249,6 +264,9 @@ func TestEdit(t *testing.T) {
 	_, err = r.Edit("missing", revEdit.RevHash, "# missing\n", "glinda")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Edit: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("Edit missing err = %q", err.Error())
 	}
 	// Whitespace-only author.
 	_, err = r.Edit(revCreate.PageID, revEdit.RevHash, "# bad\n", " ")
@@ -310,6 +328,9 @@ func TestRename(t *testing.T) {
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Rename: got %v, want ErrConflict", err)
 	}
+	if err.Error() != "revision conflict: "+revMourns.PageID {
+		t.Errorf("Rename conflict err = %q", err.Error())
+	}
 	// Target slug matches current slug.
 	_, err = r.Rename(revMourns.PageID, revBack.RevHash, "no_one_mourns_the_wicked", "glinda")
 	if !errors.Is(err, ErrNoChange) {
@@ -324,10 +345,16 @@ func TestRename(t *testing.T) {
 	if !errors.Is(err, ErrPageExists) {
 		t.Fatalf("Rename: got %v, want ErrPageExists", err)
 	}
+	if err.Error() != "page already exists: 중력을_벗어나" {
+		t.Errorf("Rename exists err = %q", err.Error())
+	}
 	// Nonexistent page ID.
 	_, err = r.Rename("missing", revBack.RevHash, "other", "glinda")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Rename: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("Rename missing err = %q", err.Error())
 	}
 	// Empty target slug.
 	_, err = r.Rename(revMourns.PageID, revBack.RevHash, "", "glinda")
@@ -377,13 +404,22 @@ func TestDelete(t *testing.T) {
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Edit: got %v, want ErrPageNotFound", err)
 	}
+	if err.Error() != "page not found: "+revCreate.PageID {
+		t.Errorf("Edit deleted err = %q", err.Error())
+	}
 	_, err = r.Rename(revCreate.PageID, revDelete.RevHash, "wonderful", "morrible")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Rename: got %v, want ErrPageNotFound", err)
 	}
+	if err.Error() != "page not found: "+revCreate.PageID {
+		t.Errorf("Rename deleted err = %q", err.Error())
+	}
 	_, err = r.Delete(revCreate.PageID, revDelete.RevHash, "morrible")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Delete: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: "+revCreate.PageID {
+		t.Errorf("Delete deleted err = %q", err.Error())
 	}
 	// Reuse deleted slug and check error cases.
 	revNotice, err := r.Create("wizard_and_i", "# Official Oz Notice\n", "morrible")
@@ -395,10 +431,16 @@ func TestDelete(t *testing.T) {
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Delete: got %v, want ErrConflict", err)
 	}
+	if err.Error() != "revision conflict: "+revNotice.PageID {
+		t.Errorf("Delete conflict err = %q", err.Error())
+	}
 	// Nonexistent page ID.
 	_, err = r.Delete("missing", revNotice.RevHash, "morrible")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Delete: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("Delete missing err = %q", err.Error())
 	}
 	// Whitespace-only author.
 	_, err = r.Delete(revNotice.PageID, revNotice.RevHash, " ")
@@ -427,6 +469,9 @@ func TestRestore(t *testing.T) {
 	_, err = r.Restore(revCreate.PageID, revCreate.RevHash, "", "fiyero")
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("Restore: got %v, want ErrConflict", err)
+	}
+	if err.Error() != "revision conflict: "+revCreate.PageID {
+		t.Errorf("Restore conflict err = %q", err.Error())
 	}
 	// Restore to original slug and check revision and page.
 	revRestore, err := r.Restore(revCreate.PageID, revDelete.RevHash, "", "elphaba")
@@ -461,6 +506,9 @@ func TestRestore(t *testing.T) {
 	if !errors.Is(err, ErrPageNotDeleted) {
 		t.Fatalf("Restore: got %v, want ErrPageNotDeleted", err)
 	}
+	if err.Error() != "page is not deleted: "+revCreate.PageID {
+		t.Errorf("Restore active err = %q", err.Error())
+	}
 	// Restore to a new slug when original slug is taken.
 	revDeleteAgain, err := r.Delete(revCreate.PageID, revRestore.RevHash, "fiyero")
 	if err != nil {
@@ -474,6 +522,9 @@ func TestRestore(t *testing.T) {
 	_, err = r.Restore(revCreate.PageID, revDeleteAgain.RevHash, "", "elphaba")
 	if !errors.Is(err, ErrPageExists) {
 		t.Fatalf("Restore: got %v, want ErrPageExists", err)
+	}
+	if err.Error() != "page already exists: as_long_as_youre_mine" {
+		t.Errorf("Restore exists err = %q", err.Error())
 	}
 	revNoGoodDeed, err := r.Restore(revCreate.PageID, revDeleteAgain.RevHash, "no_good_deed", "elphaba")
 	if err != nil {
@@ -493,6 +544,9 @@ func TestRestore(t *testing.T) {
 	_, err = r.Restore("missing", revNoGoodDeed.RevHash, "", "elphaba")
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("Restore: got %v, want ErrPageNotFound", err)
+	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("Restore missing err = %q", err.Error())
 	}
 	// Target slug starts with "@".
 	_, err = r.Restore(revCreate.PageID, revNoGoodDeed.RevHash, "@bad", "elphaba")

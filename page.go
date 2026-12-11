@@ -71,7 +71,7 @@ func (r *Repo) Create(slug, body, author string) (Revision, error) {
 	var exists int
 	err = tx.QueryRow(`SELECT 1 FROM pages WHERE slug = ? AND deleted = 0`, slug).Scan(&exists)
 	if err == nil {
-		return Revision{}, ErrPageExists
+		return Revision{}, wrapErr(ErrPageExists, slug)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Revision{}, err
@@ -141,7 +141,7 @@ func (r *Repo) Get(slug string) (Page, error) {
 		).Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &p.Body, &ts)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return Page{}, ErrPageNotFound
+		return Page{}, wrapErr(ErrPageNotFound, slug)
 	}
 	if err != nil {
 		return Page{}, err
@@ -178,7 +178,7 @@ func (r *Repo) Page(pageID string) (Page, error) {
 		pageID,
 	).Scan(&p.PageID, &p.Slug, &p.HeadRev, &p.TextHash, &p.Body, &deleted, &ts)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Page{}, ErrPageNotFound
+		return Page{}, wrapErr(ErrPageNotFound, pageID)
 	}
 	if err != nil {
 		return Page{}, err
@@ -214,16 +214,16 @@ func (r *Repo) Edit(pageID, parent, body, author string) (Revision, error) {
 		pageID,
 	).Scan(&slug, &headRev, &curTextHash, &deleted)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Revision{}, ErrPageNotFound
+		return Revision{}, wrapErr(ErrPageNotFound, pageID)
 	}
 	if err != nil {
 		return Revision{}, err
 	}
 	if deleted != 0 {
-		return Revision{}, ErrPageNotFound
+		return Revision{}, wrapErr(ErrPageNotFound, pageID)
 	}
 	if headRev != parent {
-		return Revision{}, ErrConflict
+		return Revision{}, wrapErr(ErrConflict, pageID)
 	}
 	textHash := digestBytes([]byte(body)).String()
 	if textHash == curTextHash {
@@ -299,16 +299,16 @@ func (r *Repo) Rename(pageID, parent, newSlug, author string) (Revision, error) 
 		pageID,
 	).Scan(&oldSlug, &headRev, &textHash, &deleted)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Revision{}, ErrPageNotFound
+		return Revision{}, wrapErr(ErrPageNotFound, pageID)
 	}
 	if err != nil {
 		return Revision{}, err
 	}
 	if deleted != 0 {
-		return Revision{}, ErrPageNotFound
+		return Revision{}, wrapErr(ErrPageNotFound, pageID)
 	}
 	if headRev != parent {
-		return Revision{}, ErrConflict
+		return Revision{}, wrapErr(ErrConflict, pageID)
 	}
 	if oldSlug == newSlug {
 		return Revision{}, ErrNoChange
@@ -317,7 +317,7 @@ func (r *Repo) Rename(pageID, parent, newSlug, author string) (Revision, error) 
 	var exists int
 	err = tx.QueryRow(`SELECT 1 FROM pages WHERE slug = ? AND deleted = 0`, newSlug).Scan(&exists)
 	if err == nil {
-		return Revision{}, ErrPageExists
+		return Revision{}, wrapErr(ErrPageExists, newSlug)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Revision{}, err
@@ -391,16 +391,16 @@ func (r *Repo) Delete(pageID, parent, author string) (Revision, error) {
 		pageID,
 	).Scan(&slug, &headRev, &deleted)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Revision{}, ErrPageNotFound
+		return Revision{}, wrapErr(ErrPageNotFound, pageID)
 	}
 	if err != nil {
 		return Revision{}, err
 	}
 	if deleted != 0 {
-		return Revision{}, ErrPageNotFound
+		return Revision{}, wrapErr(ErrPageNotFound, pageID)
 	}
 	if headRev != parent {
-		return Revision{}, ErrConflict
+		return Revision{}, wrapErr(ErrConflict, pageID)
 	}
 	// Build and store revision.
 	now := time.Now().UTC().Truncate(time.Second)
@@ -468,16 +468,16 @@ func (r *Repo) Restore(pageID, parent, slug, author string) (Revision, error) {
 		pageID,
 	).Scan(&lastSlug, &headRev, &deleted)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Revision{}, ErrPageNotFound
+		return Revision{}, wrapErr(ErrPageNotFound, pageID)
 	}
 	if err != nil {
 		return Revision{}, err
 	}
 	if deleted == 0 {
-		return Revision{}, ErrPageNotDeleted
+		return Revision{}, wrapErr(ErrPageNotDeleted, pageID)
 	}
 	if headRev != parent {
-		return Revision{}, ErrConflict
+		return Revision{}, wrapErr(ErrConflict, pageID)
 	}
 	if slug == "" {
 		slug = lastSlug
@@ -486,7 +486,7 @@ func (r *Repo) Restore(pageID, parent, slug, author string) (Revision, error) {
 	var exists int
 	err = tx.QueryRow(`SELECT 1 FROM pages WHERE slug = ? AND deleted = 0`, slug).Scan(&exists)
 	if err == nil {
-		return Revision{}, ErrPageExists
+		return Revision{}, wrapErr(ErrPageExists, slug)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Revision{}, err
