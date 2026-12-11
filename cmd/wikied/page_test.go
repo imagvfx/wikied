@@ -89,19 +89,22 @@ func TestCreate(t *testing.T) {
 	if p3.Body != "No place like home.\n" {
 		t.Errorf("nested body = %q, want %q", p3.Body, "No place like home.\n")
 	}
-	// Error cases.
+	// Duplicate slug after case-insensitive normalization.
 	_, err = c.runWithInput("dup", "create", "DEFYING_GRAVITY")
 	if !errors.Is(err, wikied.ErrPageExists) {
 		t.Errorf("duplicate: got %v, want ErrPageExists", err)
 	}
+	// Slug contains slash.
 	_, err = c.runWithInput("x", "create", "bad/slug")
 	if !errors.Is(err, wikied.ErrInvalidSlug) {
 		t.Errorf("invalid slug: got %v, want ErrInvalidSlug", err)
 	}
+	// Explicit blank author flag.
 	_, err = c.runWithInput("x", "create", "-author", "   ", "shiz")
 	if !errors.Is(err, wikied.ErrInvalidAuthor) {
 		t.Errorf("invalid author: got %v, want ErrInvalidAuthor", err)
 	}
+	// Input file does not exist.
 	_, err = c.run("create", "-file", "missing.md", "shiz")
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("missing file: got %v, want os.ErrNotExist", err)
@@ -112,7 +115,11 @@ func TestCreate(t *testing.T) {
 			t.Errorf("create %s out = %q, want %q", helpFlag, out, createUsage+"\n")
 		}
 	}
-	for _, badArgs := range [][]string{{"create"}, {"create", "a", "b"}} {
+	badCreateArgs := [][]string{
+		{"create"},           // missing required slug argument
+		{"create", "a", "b"}, // too many positional arguments
+	}
+	for _, badArgs := range badCreateArgs {
 		_, err = c.run(badArgs...)
 		if err == nil {
 			t.Fatalf("%v: got nil error", badArgs)
@@ -121,6 +128,7 @@ func TestCreate(t *testing.T) {
 			t.Errorf("%v err = %q, want %q", badArgs, err.Error(), createUsage)
 		}
 	}
+	// Undefined flag.
 	_, err = c.run("create", "-unknown", "shiz")
 	if err == nil {
 		t.Fatal("unknown flag: got nil error")
@@ -176,11 +184,12 @@ func TestGet(t *testing.T) {
 	if out != body {
 		t.Errorf("get redirect out = %q, want %q", out, body)
 	}
-	// Error cases.
+	// Nonexistent page.
 	_, err = c.run("get", "missing")
 	if !errors.Is(err, wikied.ErrPageNotFound) {
 		t.Errorf("missing: got %v, want ErrPageNotFound", err)
 	}
+	// Slug contains slash.
 	_, err = c.run("get", "bad/slug")
 	if !errors.Is(err, wikied.ErrInvalidSlug) {
 		t.Errorf("invalid slug: got %v, want ErrInvalidSlug", err)
@@ -191,7 +200,11 @@ func TestGet(t *testing.T) {
 			t.Errorf("get %s out = %q, want %q", helpFlag, out, getUsage+"\n")
 		}
 	}
-	for _, badArgs := range [][]string{{"get"}, {"get", "a", "b"}} {
+	badGetArgs := [][]string{
+		{"get"},           // missing required slug argument
+		{"get", "a", "b"}, // too many positional arguments
+	}
+	for _, badArgs := range badGetArgs {
 		_, err = c.run(badArgs...)
 		if err == nil {
 			t.Fatalf("%v: got nil error", badArgs)
@@ -200,6 +213,7 @@ func TestGet(t *testing.T) {
 			t.Errorf("%v err = %q, want %q", badArgs, err.Error(), getUsage)
 		}
 	}
+	// Undefined flag.
 	_, err = c.run("get", "-unknown", "unlimited")
 	if err == nil {
 		t.Fatal("unknown flag: got nil error")

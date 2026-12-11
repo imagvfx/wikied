@@ -58,9 +58,9 @@ func TestRunDispatch(t *testing.T) {
 		{[]string{"help"}, usage + "\n", ""},
 		{[]string{"-h"}, usage + "\n", ""},
 		{[]string{"--help"}, usage + "\n", ""},
-		{nil, "", usage},
-		{[]string{"-unknown"}, "", "flag provided but not defined: -unknown"},
-		{[]string{"bogus"}, "", `unknown command "bogus"`},
+		{nil, "", usage},                                                      // missing subcommand
+		{[]string{"-unknown"}, "", "flag provided but not defined: -unknown"}, // undefined top-level flag
+		{[]string{"bogus"}, "", `unknown command "bogus"`},                    // unknown subcommand
 	}
 	for _, tc := range cases {
 		var out bytes.Buffer
@@ -85,6 +85,7 @@ func TestRunDispatch(t *testing.T) {
 }
 
 func TestFindRepoRoot(t *testing.T) {
+	// Directory outside any repository.
 	outside := t.TempDir()
 	_, err := findRepoRoot(outside)
 	if !errors.Is(err, wikied.ErrRepoNotFound) {
@@ -122,6 +123,7 @@ func TestFindRepoRoot(t *testing.T) {
 	if got != root {
 		t.Errorf("nested: got %q, want %q", got, root)
 	}
+	// Starting directory does not exist.
 	_, err = findRepoRoot(filepath.Join(root, "missing"))
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("missing dir: got %v, want os.ErrNotExist", err)
@@ -172,6 +174,7 @@ func TestResolveAuthor(t *testing.T) {
 		env    map[string]string
 		lookup func() (string, error)
 	}{
+		// Explicit blank flag fails instead of falling back to env.
 		{"blank flag", "   ", map[string]string{"WIKIED_AUTHOR": "elphaba"}, osUser},
 		{"control char", "elphaba\nglinda", nil, osUser},
 		{"invalid utf8", "", map[string]string{"WIKIED_AUTHOR": "\xff"}, osUser},
