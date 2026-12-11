@@ -55,12 +55,17 @@ func TestRunDispatch(t *testing.T) {
 		wantOut string
 		wantErr string
 	}{
-		{[]string{"help"}, usage + "\n", ""},
-		{[]string{"-h"}, usage + "\n", ""},
-		{[]string{"--help"}, usage + "\n", ""},
+		{[]string{"help"}, helpText + "\n", ""},
+		{[]string{"help", "help"}, helpText + "\n", ""},
+		{[]string{"help", "create"}, createUsage + "\n", ""},
+		{[]string{"help", "blob"}, blobHelp + "\n", ""},
+		{[]string{"help", "blob", "put"}, blobPutUsage + "\n", ""},
+		{[]string{"-h"}, helpText + "\n", ""},
+		{[]string{"--help"}, helpText + "\n", ""},
 		{nil, "", usage},                                                      // missing subcommand
 		{[]string{"-unknown"}, "", "flag provided but not defined: -unknown"}, // undefined top-level flag
 		{[]string{"bogus"}, "", `unknown command "bogus"`},                    // unknown subcommand
+		{[]string{"help", "bogus"}, "", `unknown command "bogus"`},            // unknown subcommand via help
 	}
 	for _, tc := range cases {
 		var out bytes.Buffer

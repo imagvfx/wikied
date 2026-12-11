@@ -21,12 +21,15 @@ func TestBlobDispatch(t *testing.T) {
 		wantOut string
 		wantErr string
 	}{
-		{[]string{"blob", "help"}, blobUsage + "\n", ""},
-		{[]string{"blob", "-h"}, blobUsage + "\n", ""},
-		{[]string{"blob", "--help"}, blobUsage + "\n", ""},
-		{[]string{"blob"}, "", blobUsage},                                               // missing blob subcommand
-		{[]string{"blob", "-unknown"}, "", "flag provided but not defined: -unknown"},   // undefined blob flag
-		{[]string{"blob", "bogus"}, "", `unknown blob command "bogus"`},                 // unknown blob subcommand
+		{[]string{"blob", "help"}, blobHelp + "\n", ""},
+		{[]string{"blob", "help", "help"}, blobHelp + "\n", ""},
+		{[]string{"blob", "help", "get"}, blobGetUsage + "\n", ""},
+		{[]string{"blob", "-h"}, blobHelp + "\n", ""},
+		{[]string{"blob", "--help"}, blobHelp + "\n", ""},
+		{[]string{"blob"}, "", blobUsage},                                             // missing blob subcommand
+		{[]string{"blob", "-unknown"}, "", "flag provided but not defined: -unknown"}, // undefined blob flag
+		{[]string{"blob", "bogus"}, "", `unknown blob command "bogus"`},               // unknown blob subcommand
+		{[]string{"blob", "help", "bogus"}, "", `unknown blob command "bogus"`},       // unknown blob subcommand via help
 	}
 	for _, tc := range cases {
 		out, err := c.run(tc.args...)

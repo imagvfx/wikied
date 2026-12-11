@@ -7,11 +7,20 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
 const (
-	blobUsage     = "usage: wikied blob <put|get|info|list> [args]"
+	blobUsage = "usage: wikied blob <put|get|info|list> [args]"
+	blobHelp  = blobUsage + `
+
+commands:
+  put       store a binary blob
+  get       download a binary blob
+  info      show blob metadata
+  list      list stored blobs
+  help      show this help message`
 	blobPutUsage  = "usage: wikied blob put [-author name] [-name filename] [-mime type] [file]"
 	blobGetUsage  = "usage: wikied blob get [-out path] <hash>"
 	blobInfoUsage = "usage: wikied blob info <hash>"
@@ -24,7 +33,7 @@ func runBlob(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs.SetOutput(io.Discard)
 	err := fs.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(stdout, blobUsage)
+		fmt.Fprintln(stdout, blobHelp)
 		return nil
 	}
 	if err != nil {
@@ -36,7 +45,10 @@ func runBlob(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	switch rest[0] {
 	case "help":
-		fmt.Fprintln(stdout, blobUsage)
+		if len(rest) > 1 && rest[1] != "help" {
+			return runBlob(slices.Concat(rest[1:], []string{"-h"}), stdin, stdout)
+		}
+		fmt.Fprintln(stdout, blobHelp)
 		return nil
 	case "put":
 		return runBlobPut(rest[1:], stdin, stdout)

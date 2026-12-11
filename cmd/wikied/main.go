@@ -8,12 +8,32 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/imagvfx/wikied"
 )
 
-const usage = "usage: wikied <command> [args]"
+const (
+	usage    = "usage: wikied <command> [args]"
+	helpText = usage + `
+
+commands:
+  init      initialize a new repository
+  create    create a new page
+  get       print a page body
+  edit      edit an existing page
+  rename    rename a page
+  delete    delete a page
+  restore   restore a deleted page
+  list      list active or deleted pages
+  log       show page history or recent changes
+  show      inspect a revision header and body
+  blob      manage binary blobs
+  verify    check repository integrity
+  rebuild   rebuild derived tables from revisions
+  help      show this help message`
+)
 
 func main() {
 	err := run(os.Args[1:], os.Stdin, os.Stdout)
@@ -29,7 +49,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs.SetOutput(io.Discard)
 	err := fs.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(stdout, usage)
+		fmt.Fprintln(stdout, helpText)
 		return nil
 	}
 	if err != nil {
@@ -41,7 +61,10 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	switch rest[0] {
 	case "help":
-		fmt.Fprintln(stdout, usage)
+		if len(rest) > 1 && rest[1] != "help" {
+			return run(slices.Concat(rest[1:], []string{"-h"}), stdin, stdout)
+		}
+		fmt.Fprintln(stdout, helpText)
 		return nil
 	case "init":
 		return runInit(rest[1:], stdout)
