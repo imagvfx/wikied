@@ -241,6 +241,21 @@ func TestGet(t *testing.T) {
 	if out != body {
 		t.Errorf("get redirect out = %q, want %q", out, body)
 	}
+	// Get active and deleted pages by -id.
+	out = c.mustRun("get", "-id", p.PageID)
+	if out != body {
+		t.Errorf("get active -id out = %q, want %q", out, body)
+	}
+	c.mustRun("delete", "unlimited")
+	out = c.mustRun("get", "-id", p.PageID)
+	if out != body {
+		t.Errorf("get deleted -id out = %q, want %q", out, body)
+	}
+	// Unknown page_id.
+	_, err = c.run("get", "-id", "no-such-id")
+	if !errors.Is(err, wikied.ErrPageNotFound) {
+		t.Errorf("unknown id: got %v, want ErrPageNotFound", err)
+	}
 	// Nonexistent page.
 	_, err = c.run("get", "missing")
 	if !errors.Is(err, wikied.ErrPageNotFound) {
@@ -258,8 +273,9 @@ func TestGet(t *testing.T) {
 		}
 	}
 	badGetArgs := [][]string{
-		{"get"},           // missing required slug argument
-		{"get", "a", "b"}, // too many positional arguments
+		{"get"},                     // missing required slug or -id
+		{"get", "a", "b"},           // too many positional arguments
+		{"get", "-id", "abc", "oz"}, // both -id and positional slug
 	}
 	for _, badArgs := range badGetArgs {
 		_, err = c.run(badArgs...)

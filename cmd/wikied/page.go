@@ -15,7 +15,7 @@ import (
 
 const (
 	createUsage  = "usage: wikied create [-author name] [-file path] <slug>"
-	getUsage     = "usage: wikied get <slug>"
+	getUsage     = "usage: wikied get [-id page-id] [slug]"
 	editUsage    = "usage: wikied edit [-author name] [-file path] <slug>"
 	renameUsage  = "usage: wikied rename [-author name] <old-slug> <new-slug>"
 	deleteUsage  = "usage: wikied delete [-author name] <slug>"
@@ -115,12 +115,13 @@ func readBody(filePath string, stdin io.Reader) (string, error) {
 	return string(data), nil
 }
 
-// runGet writes the current body of a page to stdout after normalizing the
-// slug.
+// runGet writes the body of a page selected by slug or -id to stdout.
 func runGet(args []string, stdout io.Writer) error {
 	// Parse flags and arguments.
 	fs := flag.NewFlagSet("get", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	var flagID string
+	fs.StringVar(&flagID, "id", "", "page id")
 	err := fs.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(stdout, getUsage)
@@ -130,20 +131,31 @@ func runGet(args []string, stdout io.Writer) error {
 		return err
 	}
 	rest := fs.Args()
-	if len(rest) != 1 {
+	if flagID != "" && len(rest) != 0 {
 		return errors.New(getUsage)
 	}
-	// Normalize slug and fetch page.
-	slug, err := wikied.NormalizeSlug(rest[0])
-	if err != nil {
-		return err
+	if flagID == "" && len(rest) != 1 {
+		return errors.New(getUsage)
 	}
+	var slug string
+	if flagID == "" {
+		slug, err = wikied.NormalizeSlug(rest[0])
+		if err != nil {
+			return err
+		}
+	}
+	// Open repository and fetch page.
 	r, err := openRepo()
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	p, err := r.Get(slug)
+	var p wikied.Page
+	if flagID != "" {
+		p, err = r.Page(flagID)
+	} else {
+		p, err = r.Get(slug)
+	}
 	if err != nil {
 		return err
 	}
