@@ -20,6 +20,7 @@ const (
 	renameUsage  = "usage: wikied rename [-author name] <old-slug> <new-slug>"
 	deleteUsage  = "usage: wikied delete [-author name] <slug>"
 	restoreUsage = "usage: wikied restore [-author name] [-id page-id] [-as slug] [slug]"
+	listUsage    = "usage: wikied list [-deleted] [-limit n] [-offset n]"
 )
 
 // runCreate creates a new page from stdin or a file after normalizing the slug.
@@ -412,4 +413,50 @@ func runRestore(args []string, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "restored %s %s\n", rev.Slug, rev.RevHash)
 	return err
+}
+
+// runList prints active or deleted pages with their page IDs and update times.
+func runList(args []string, stdout io.Writer) error {
+	// Parse flags and arguments.
+	fs := flag.NewFlagSet("list", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var flagDeleted bool
+	var flagLimit, flagOffset int
+	fs.BoolVar(&flagDeleted, "deleted", false, "list deleted pages")
+	fs.IntVar(&flagLimit, "limit", -1, "maximum number of pages")
+	fs.IntVar(&flagOffset, "offset", 0, "number of pages to skip")
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stdout, listUsage)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if len(fs.Args()) != 0 {
+		return errors.New(listUsage)
+	}
+	// Open repository and query pages.
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	var pages []wikied.PageInfo
+	if flagDeleted {
+		pages, err = r.ListDeleted(flagLimit, flagOffset)
+	} else {
+		pages, err = r.List(flagLimit, flagOffset)
+	}
+	if err != nil {
+		return err
+	}
+	// Print one tab-separated line per page.
+	for _, p := range pages {
+		_, err = fmt.Fprintf(stdout, "%s\t%s\t%s\n", p.Slug, p.PageID, p.UpdatedAt.UTC().Format(time.RFC3339))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

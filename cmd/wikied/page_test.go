@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/imagvfx/wikied"
 	"golang.org/x/text/unicode/norm"
@@ -786,6 +787,93 @@ func TestRestore(t *testing.T) {
 	}
 	// Undefined flag.
 	_, err = c.run("restore", "-unknown", "popular")
+	if err == nil {
+		t.Fatal("unknown flag: got nil error")
+	}
+	if !strings.Contains(err.Error(), "flag provided but not defined: -unknown") {
+		t.Errorf("unknown flag err = %q", err.Error())
+	}
+}
+
+func TestList(t *testing.T) {
+	c := newCLITest(t)
+	t.Setenv("WIKIED_AUTHOR", "elphaba")
+	// Outside a repository.
+	_, err := c.run("list")
+	if !errors.Is(err, wikied.ErrRepoNotFound) {
+		t.Fatalf("outside repo: got %v, want ErrRepoNotFound", err)
+	}
+	c.mustRun("init")
+	// Empty repository produces no output.
+	out := c.mustRun("list")
+	if out != "" {
+		t.Errorf("empty list out = %q, want empty", out)
+	}
+	out = c.mustRun("list", "-deleted")
+	if out != "" {
+		t.Errorf("empty deleted list out = %q, want empty", out)
+	}
+	// Create pages and delete some to test active and deleted listings.
+	c.mustRunWithInput("1\n", "create", "popular")
+	c.mustRunWithInput("2\n", "create", "defying_gravity")
+	c.mustRunWithInput("3\n", "create", "for_good")
+	c.mustRun("delete", "popular")
+	c.mustRunWithInput("4\n", "create", "popular")
+	c.mustRun("delete", "popular")
+	r, err := wikied.Open(c.dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	active, err := r.List(-1, 0)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	var wantActive strings.Builder
+	for _, p := range active {
+		fmt.Fprintf(&wantActive, "%s\t%s\t%s\n", p.Slug, p.PageID, p.UpdatedAt.UTC().Format(time.RFC3339))
+	}
+	out = c.mustRun("list")
+	if out != wantActive.String() {
+		t.Errorf("list active out = %q, want %q", out, wantActive.String())
+	}
+	// Pagination with -limit and -offset.
+	out = c.mustRun("list", "-limit", "1", "-offset", "1")
+	wantSlice := fmt.Sprintf("%s\t%s\t%s\n", active[1].Slug, active[1].PageID, active[1].UpdatedAt.UTC().Format(time.RFC3339))
+	if out != wantSlice {
+		t.Errorf("list paginated out = %q, want %q", out, wantSlice)
+	}
+	// Deleted listing with --deleted returns most recently deleted first.
+	deleted, err := r.ListDeleted(-1, 0)
+	if err != nil {
+		t.Fatalf("ListDeleted: %v", err)
+	}
+	var wantDeleted strings.Builder
+	for _, p := range deleted {
+		fmt.Fprintf(&wantDeleted, "%s\t%s\t%s\n", p.Slug, p.PageID, p.UpdatedAt.UTC().Format(time.RFC3339))
+	}
+	out = c.mustRun("list", "--deleted")
+	if out != wantDeleted.String() {
+		t.Errorf("list deleted out = %q, want %q", out, wantDeleted.String())
+	}
+	out = c.mustRun("list", "-deleted", "-limit", "1")
+	wantDeletedOne := fmt.Sprintf("%s\t%s\t%s\n", deleted[0].Slug, deleted[0].PageID, deleted[0].UpdatedAt.UTC().Format(time.RFC3339))
+	if out != wantDeletedOne {
+		t.Errorf("list deleted limit out = %q, want %q", out, wantDeletedOne)
+	}
+	for _, helpFlag := range []string{"-h", "--help"} {
+		out = c.mustRun("list", helpFlag)
+		if out != listUsage+"\n" {
+			t.Errorf("list %s out = %q, want %q", helpFlag, out, listUsage+"\n")
+		}
+	}
+	// Unexpected positional argument.
+	_, err = c.run("list", "extra")
+	if err == nil || !strings.Contains(err.Error(), listUsage) {
+		t.Errorf("extra arg: got %v, want %q", err, listUsage)
+	}
+	// Undefined flag.
+	_, err = c.run("list", "-unknown")
 	if err == nil {
 		t.Fatal("unknown flag: got nil error")
 	}
