@@ -30,7 +30,7 @@ func Init(dir string) (r *Repo, err error) {
 	root := filepath.Join(dir, ".wikied")
 	err = os.Mkdir(root, 0755)
 	if errors.Is(err, os.ErrExist) {
-		return nil, ErrRepoExists
+		return nil, fmt.Errorf("%w: %s", ErrRepoExists, root)
 	}
 	if err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func Open(dir string) (*Repo, error) {
 	root := filepath.Join(dir, ".wikied")
 	_, err := os.Stat(filepath.Join(root, "wiki.db"))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, ErrRepoNotFound
+		return nil, fmt.Errorf("%w: %s", ErrRepoNotFound, root)
 	}
 	if err != nil {
 		return nil, err

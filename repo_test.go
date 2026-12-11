@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +44,10 @@ func TestInitAndOpen(t *testing.T) {
 	if !errors.Is(err, ErrRepoExists) {
 		t.Fatalf("second Init: got %v, want ErrRepoExists", err)
 	}
+	wantRoot := filepath.Join(dir, ".wikied")
+	if !strings.Contains(err.Error(), wantRoot) {
+		t.Errorf("second Init err = %q, want %q", err.Error(), wantRoot)
+	}
 	r2, err := Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -60,14 +65,21 @@ func TestOpenMissingRepo(t *testing.T) {
 	if !errors.Is(err, ErrRepoNotFound) {
 		t.Fatalf("Open empty dir: got %v, want ErrRepoNotFound", err)
 	}
+	wantRoot := filepath.Join(dir, ".wikied")
+	if !strings.Contains(err.Error(), wantRoot) {
+		t.Errorf("Open empty dir err = %q, want %q", err.Error(), wantRoot)
+	}
 	// .wikied directory exists without wiki.db.
-	err = os.Mkdir(filepath.Join(dir, ".wikied"), 0755)
+	err = os.Mkdir(wantRoot, 0755)
 	if err != nil {
 		t.Fatalf("Mkdir .wikied: %v", err)
 	}
 	_, err = Open(dir)
 	if !errors.Is(err, ErrRepoNotFound) {
 		t.Fatalf("Open without wiki.db: got %v, want ErrRepoNotFound", err)
+	}
+	if !strings.Contains(err.Error(), wantRoot) {
+		t.Errorf("Open without wiki.db err = %q, want %q", err.Error(), wantRoot)
 	}
 	_, err = os.Stat(filepath.Join(dir, ".wikied", "wiki.db"))
 	if !errors.Is(err, os.ErrNotExist) {
