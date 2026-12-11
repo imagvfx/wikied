@@ -90,16 +90,16 @@ func TestPutBlob(t *testing.T) {
 	}
 	// Invalid filenames.
 	invalidFilenames := []string{
-		"",
-		"   ",
-		" a.png",
-		"a.png ",
-		".",
-		"..",
-		"a/b.png",
-		"a\\b.png",
-		"a\nb.png",
-		"\xff",
+		"",         // empty
+		"   ",      // whitespace only
+		" a.png",   // leading whitespace
+		"a.png ",   // trailing whitespace
+		".",        // dot not allowed
+		"..",       // dot-dot not allowed
+		"a/b.png",  // forward slash separator
+		"a\\b.png", // backslash separator
+		"a\nb.png", // newline control character
+		"\xff",     // invalid UTF-8
 	}
 	for _, name := range invalidFilenames {
 		_, err = r.PutBlob(strings.NewReader("shiz"), name, "", "fiyero")
@@ -107,7 +107,7 @@ func TestPutBlob(t *testing.T) {
 			t.Errorf("PutBlob filename %q: got %v, want ErrInvalidFilename", name, err)
 		}
 	}
-	// Invalid author.
+	// Empty author.
 	_, err = r.PutBlob(strings.NewReader("shiz"), "grimmerie.pdf", "", "")
 	if !errors.Is(err, ErrInvalidAuthor) {
 		t.Errorf("PutBlob invalid author: got %v, want ErrInvalidAuthor", err)
@@ -139,10 +139,12 @@ func TestBlob(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer r.Close()
+	// Nonexistent hash.
 	_, err = r.Blob("sha256:missing")
 	if !errors.Is(err, ErrBlobNotFound) {
 		t.Fatalf("Blob(missing): got %v, want ErrBlobNotFound", err)
 	}
+	// Empty hash.
 	_, err = r.Blob("")
 	if !errors.Is(err, ErrBlobNotFound) {
 		t.Fatalf("Blob(empty): got %v, want ErrBlobNotFound", err)
@@ -174,12 +176,12 @@ func TestOpenBlob(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	invalidHashes := []string{
-		"",
-		"missing",
-		"md5:" + strings.Repeat("a", 32),
-		"sha256:short",
-		"sha256:" + strings.Repeat("A", 64),
-		"sha256:../etc/passwd",
+		"",                                  // empty
+		"missing",                           // missing algorithm prefix
+		"md5:" + strings.Repeat("a", 32),    // unsupported algorithm
+		"sha256:short",                      // wrong hex length
+		"sha256:" + strings.Repeat("A", 64), // uppercase hex
+		"sha256:../etc/passwd",              // path traversal / non-hex
 	}
 	for _, h := range invalidHashes {
 		_, err = r.OpenBlob(h)
@@ -187,6 +189,7 @@ func TestOpenBlob(t *testing.T) {
 			t.Errorf("OpenBlob(%q): got %v, want ErrInvalidHash", h, err)
 		}
 	}
+	// Valid hash format not stored in repo.
 	_, err = r.OpenBlob("sha256:" + strings.Repeat("0", 64))
 	if !errors.Is(err, ErrBlobNotFound) {
 		t.Fatalf("OpenBlob(missing): got %v, want ErrBlobNotFound", err)
