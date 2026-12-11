@@ -17,6 +17,9 @@ func TestHistory(t *testing.T) {
 	if !errors.Is(err, ErrPageNotFound) {
 		t.Fatalf("History: got %v, want ErrPageNotFound", err)
 	}
+	if err.Error() != "page not found: missing" {
+		t.Errorf("History err = %q", err.Error())
+	}
 	// Create an unrelated page to verify histories stay isolated.
 	_, err = r.Create("popular", "# Popular\n", "glinda")
 	if err != nil {
@@ -218,10 +221,16 @@ func TestRevision(t *testing.T) {
 	if !errors.Is(err, ErrRevisionNotFound) {
 		t.Fatalf("Revision(missing): got %v, want ErrRevisionNotFound", err)
 	}
+	if err.Error() != "revision not found: sha256:missing" {
+		t.Errorf("Revision(missing) err = %q", err.Error())
+	}
 	// Empty revision hash.
 	_, err = r.Revision("")
 	if !errors.Is(err, ErrRevisionNotFound) {
 		t.Fatalf("Revision(empty): got %v, want ErrRevisionNotFound", err)
+	}
+	if err.Error() != "revision not found" {
+		t.Errorf("Revision(empty) err = %q", err.Error())
 	}
 	revCreate, err := r.Create("for_good", "# For Good\n", "glinda")
 	if err != nil {
@@ -265,10 +274,16 @@ func TestText(t *testing.T) {
 	if !errors.Is(err, ErrTextNotFound) {
 		t.Fatalf("Text(missing): got %v, want ErrTextNotFound", err)
 	}
+	if err.Error() != "text not found: sha256:missing" {
+		t.Errorf("Text(missing) err = %q", err.Error())
+	}
 	// Empty text hash.
 	_, err = r.Text("")
 	if !errors.Is(err, ErrTextNotFound) {
 		t.Fatalf("Text(empty hash): got %v, want ErrTextNotFound", err)
+	}
+	if err.Error() != "text not found" {
+		t.Errorf("Text(empty hash) err = %q", err.Error())
 	}
 	body1 := "# Defying Gravity\n"
 	revCreate, err := r.Create("defying_gravity", body1, "elphaba")

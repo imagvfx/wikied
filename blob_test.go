@@ -144,10 +144,16 @@ func TestBlob(t *testing.T) {
 	if !errors.Is(err, ErrBlobNotFound) {
 		t.Fatalf("Blob(missing): got %v, want ErrBlobNotFound", err)
 	}
+	if err.Error() != "blob not found: sha256:missing" {
+		t.Errorf("Blob(missing) err = %q", err.Error())
+	}
 	// Empty hash.
 	_, err = r.Blob("")
 	if !errors.Is(err, ErrBlobNotFound) {
 		t.Fatalf("Blob(empty): got %v, want ErrBlobNotFound", err)
+	}
+	if err.Error() != "blob not found" {
+		t.Errorf("Blob(empty) err = %q", err.Error())
 	}
 	data := []byte("No one mourns the wicked.\n")
 	want, err := r.PutBlob(bytes.NewReader(data), "no_one_mourns.txt", "text/plain", "glinda")
@@ -190,9 +196,13 @@ func TestOpenBlob(t *testing.T) {
 		}
 	}
 	// Valid hash format not stored in repo.
-	_, err = r.OpenBlob("sha256:" + strings.Repeat("0", 64))
+	missingHash := "sha256:" + strings.Repeat("0", 64)
+	_, err = r.OpenBlob(missingHash)
 	if !errors.Is(err, ErrBlobNotFound) {
 		t.Fatalf("OpenBlob(missing): got %v, want ErrBlobNotFound", err)
+	}
+	if err.Error() != "blob not found: "+missingHash {
+		t.Errorf("OpenBlob(missing) err = %q", err.Error())
 	}
 	data := []byte("Something has changed within me.\n")
 	b, err := r.PutBlob(bytes.NewReader(data), "elphaba_spell.txt", "", "elphaba")

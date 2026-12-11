@@ -50,7 +50,7 @@ func (r *Repo) History(pageID string, limit, offset int) ([]Revision, error) {
 	var exists int
 	err := r.db.QueryRow(`SELECT 1 FROM pages WHERE page_id = ?`, pageID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrPageNotFound
+		return nil, wrapErr(ErrPageNotFound, pageID)
 	}
 	if err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func (r *Repo) Revision(revHash string) (Revision, error) {
 		revHash,
 	).Scan(&rev.RevHash, &rev.PageID, &rev.ParentHash, &rev.Op, &rev.Slug, &rev.TextHash, &rev.Author, &ts)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Revision{}, ErrRevisionNotFound
+		return Revision{}, wrapErr(ErrRevisionNotFound, revHash)
 	}
 	if err != nil {
 		return Revision{}, err
@@ -155,7 +155,7 @@ func (r *Repo) Text(textHash string) (string, error) {
 	var body string
 	err := r.db.QueryRow(`SELECT body FROM texts WHERE hash = ?`, textHash).Scan(&body)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrTextNotFound
+		return "", wrapErr(ErrTextNotFound, textHash)
 	}
 	if err != nil {
 		return "", err

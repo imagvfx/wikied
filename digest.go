@@ -30,15 +30,15 @@ func (d digest) relPath() string {
 func parseDigest(s string) (digest, error) {
 	hexPart, ok := strings.CutPrefix(s, defaultDigestAlgo+":")
 	if !ok {
-		return digest{}, ErrInvalidHash
+		return digest{}, wrapErr(ErrInvalidHash, s)
 	}
 	if len(hexPart) != 64 {
-		return digest{}, ErrInvalidHash
+		return digest{}, wrapErr(ErrInvalidHash, s)
 	}
 	for i := 0; i < len(hexPart); i++ {
 		c := hexPart[i]
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return digest{}, ErrInvalidHash
+			return digest{}, wrapErr(ErrInvalidHash, s)
 		}
 	}
 	return digest{algo: defaultDigestAlgo, hex: hexPart}, nil

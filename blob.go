@@ -194,7 +194,7 @@ func (r *Repo) Blob(hash string) (Blob, error) {
 		hash,
 	).Scan(&b.Hash, &b.MimeType, &b.Size, &b.Filename, &b.Author, &ts)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Blob{}, ErrBlobNotFound
+		return Blob{}, wrapErr(ErrBlobNotFound, hash)
 	}
 	if err != nil {
 		return Blob{}, err
@@ -221,7 +221,7 @@ func (r *Repo) OpenBlob(hash string) (io.ReadCloser, error) {
 	var exists int
 	err = r.db.QueryRow(`SELECT 1 FROM blobs WHERE hash = ?`, hash).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrBlobNotFound
+		return nil, wrapErr(ErrBlobNotFound, hash)
 	}
 	if err != nil {
 		return nil, err

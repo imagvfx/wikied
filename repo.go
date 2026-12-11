@@ -18,6 +18,13 @@ var (
 	ErrRepoNotFound = fmt.Errorf("repository %w", ErrNotFound)
 )
 
+func wrapErr(err error, target string) error {
+	if target == "" {
+		return err
+	}
+	return fmt.Errorf("%w: %s", err, target)
+}
+
 type Repo struct {
 	root string
 	db   *sql.DB

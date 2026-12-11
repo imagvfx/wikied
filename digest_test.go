@@ -64,6 +64,14 @@ func TestParseDigest(t *testing.T) {
 		_, err = parseDigest(s)
 		if !errors.Is(err, ErrInvalidHash) {
 			t.Errorf("parseDigest(%q): got %v, want ErrInvalidHash", s, err)
+			continue
+		}
+		wantErr := "invalid hash"
+		if s != "" {
+			wantErr += ": " + s
+		}
+		if err.Error() != wantErr {
+			t.Errorf("parseDigest(%q) err = %q, want %q", s, err.Error(), wantErr)
 		}
 	}
 }
