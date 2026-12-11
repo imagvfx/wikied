@@ -139,3 +139,92 @@ func TestLog(t *testing.T) {
 		t.Errorf("unknown flag err = %q", err.Error())
 	}
 }
+
+func TestShow(t *testing.T) {
+	c := newCLITest(t)
+	t.Setenv("WIKIED_AUTHOR", "elphaba")
+	// Outside a repository.
+	_, err := c.run("show", "sha256:0000")
+	if !errors.Is(err, wikied.ErrRepoNotFound) {
+		t.Fatalf("outside repo: got %v, want ErrRepoNotFound", err)
+	}
+	c.mustRun("init")
+	body1 := "# Defying Gravity\n"
+	body2 := "No trailing newline"
+	c.mustRunWithInput(body1, "create", "defying_gravity")
+	c.mustRunWithInput(body2, "edit", "-author", "glinda", "defying_gravity")
+	c.mustRun("delete", "defying_gravity")
+	r, err := wikied.Open(c.dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	revs, err := r.Changes(-1, 0)
+	if err != nil {
+		t.Fatalf("Changes: %v", err)
+	}
+	// revs is newest first: [delete, edit, create].
+	delRev, editRev, createRev := revs[0], revs[1], revs[2]
+	wantHeader := func(rev wikied.Revision) string {
+		return fmt.Sprintf(
+			"page %s\nparent %s\nop %s\nslug %s\ntext %s\nauthor %s\ntime %s\n",
+			rev.PageID,
+			rev.ParentHash,
+			rev.Op,
+			rev.Slug,
+			rev.TextHash,
+			rev.Author,
+			rev.Time.UTC().Format(time.RFC3339),
+		)
+	}
+	// Show create revision with empty parent and body text.
+	out := c.mustRun("show", createRev.RevHash)
+	wantCreate := wantHeader(createRev) + "\n" + body1
+	if out != wantCreate {
+		t.Errorf("show create out = %q, want %q", out, wantCreate)
+	}
+	// Show edit revision with parent and verbatim body without trailing newline.
+	out = c.mustRun("show", editRev.RevHash)
+	wantEdit := wantHeader(editRev) + "\n" + body2
+	if out != wantEdit {
+		t.Errorf("show edit out = %q, want %q", out, wantEdit)
+	}
+	// Show delete revision with empty text hash prints header only.
+	out = c.mustRun("show", delRev.RevHash)
+	wantDel := wantHeader(delRev)
+	if out != wantDel {
+		t.Errorf("show delete out = %q, want %q", out, wantDel)
+	}
+	// Nonexistent revision hash.
+	_, err = c.run("show", "sha256:0000000000000000000000000000000000000000000000000000000000000000")
+	if !errors.Is(err, wikied.ErrRevisionNotFound) {
+		t.Errorf("missing rev: got %v, want ErrRevisionNotFound", err)
+	}
+	for _, helpFlag := range []string{"-h", "--help"} {
+		out = c.mustRun("show", helpFlag)
+		if out != showUsage+"\n" {
+			t.Errorf("show %s out = %q, want %q", helpFlag, out, showUsage+"\n")
+		}
+	}
+	badArgsList := [][]string{
+		{"show"},           // missing required revision hash
+		{"show", "a", "b"}, // too many positional arguments
+	}
+	for _, badArgs := range badArgsList {
+		_, err = c.run(badArgs...)
+		if err == nil {
+			t.Fatalf("%v: got nil error", badArgs)
+		}
+		if !strings.Contains(err.Error(), showUsage) {
+			t.Errorf("%v err = %q, want %q", badArgs, err.Error(), showUsage)
+		}
+	}
+	// Undefined flag.
+	_, err = c.run("show", "-unknown", createRev.RevHash)
+	if err == nil {
+		t.Fatal("unknown flag: got nil error")
+	}
+	if !strings.Contains(err.Error(), "flag provided but not defined: -unknown") {
+		t.Errorf("unknown flag err = %q", err.Error())
+	}
+}

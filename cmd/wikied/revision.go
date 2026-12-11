@@ -10,7 +10,10 @@ import (
 	"github.com/imagvfx/wikied"
 )
 
-const logUsage = "usage: wikied log [-id page-id] [-limit n] [-offset n] [slug]"
+const (
+	logUsage  = "usage: wikied log [-id page-id] [-limit n] [-offset n] [slug]"
+	showUsage = "usage: wikied show <rev-hash>"
+)
 
 // runLog prints page revision history or global recent changes from newest to
 // oldest.
@@ -83,4 +86,60 @@ func runLog(args []string, stdout io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// runShow prints a revision's header lines and, if present, its body text.
+func runShow(args []string, stdout io.Writer) error {
+	// Parse flags and arguments.
+	fs := flag.NewFlagSet("show", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stdout, showUsage)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rest := fs.Args()
+	if len(rest) != 1 {
+		return errors.New(showUsage)
+	}
+	// Open repository and fetch revision and text.
+	r, err := openRepo()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	rev, err := r.Revision(rest[0])
+	if err != nil {
+		return err
+	}
+	var body string
+	if rev.TextHash != "" {
+		body, err = r.Text(rev.TextHash)
+		if err != nil {
+			return err
+		}
+	}
+	// Print header and optional body.
+	_, err = fmt.Fprintf(
+		stdout,
+		"page %s\nparent %s\nop %s\nslug %s\ntext %s\nauthor %s\ntime %s\n",
+		rev.PageID,
+		rev.ParentHash,
+		rev.Op,
+		rev.Slug,
+		rev.TextHash,
+		rev.Author,
+		rev.Time.UTC().Format(time.RFC3339),
+	)
+	if err != nil {
+		return err
+	}
+	if rev.TextHash == "" {
+		return nil
+	}
+	_, err = io.WriteString(stdout, "\n"+body)
+	return err
 }
