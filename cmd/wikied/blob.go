@@ -54,6 +54,10 @@ func runBlob(args []string, stdin io.Reader, stdout io.Writer) error {
 // runBlobPut stores a blob from a file or stdin and prints its hash and
 // filename.
 func runBlobPut(args []string, stdin io.Reader, stdout io.Writer) error {
+	return runBlobPutWith(args, stdin, stdout, isTerminal)
+}
+
+func runBlobPutWith(args []string, stdin io.Reader, stdout io.Writer, checkTTY func(io.Reader) bool) error {
 	// Parse flags and arguments.
 	fs := flag.NewFlagSet("blob put", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -72,6 +76,13 @@ func runBlobPut(args []string, stdin io.Reader, stdout io.Writer) error {
 	rest := fs.Args()
 	if len(rest) > 1 {
 		return errors.New(blobPutUsage)
+	}
+	if len(rest) == 0 {
+		if checkTTY != nil {
+			if checkTTY(stdin) {
+				return errors.New(blobPutUsage)
+			}
+		}
 	}
 	author, err := resolveAuthor(flagAuthor)
 	if err != nil {

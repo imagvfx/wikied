@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,6 +163,21 @@ func TestBlobCommands(t *testing.T) {
 	_, err = c.runWithInput("data", "blob", "put")
 	if !errors.Is(err, wikied.ErrInvalidFilename) {
 		t.Errorf("put stdin no name: got %v, want ErrInvalidFilename", err)
+	}
+	// Missing file argument on a TTY stdin returns usage instead of blocking.
+	alwaysTTY := func(io.Reader) bool { return true }
+	var buf bytes.Buffer
+	err = runBlobPutWith([]string{"-name", "tty.bin"}, strings.NewReader(""), &buf, alwaysTTY)
+	if err == nil || !strings.Contains(err.Error(), blobPutUsage) {
+		t.Errorf("put missing file on TTY: got %v, want %q", err, blobPutUsage)
+	}
+	// Explicit "-" reads stdin even on a TTY.
+	err = runBlobPutWith([]string{"-name", "tty.bin", "-"}, strings.NewReader("tty-data"), &buf, alwaysTTY)
+	if err != nil {
+		t.Fatalf("put explicit stdin on TTY: %v", err)
+	}
+	if !strings.HasPrefix(buf.String(), "stored sha256:") || !strings.HasSuffix(buf.String(), " tty.bin\n") {
+		t.Errorf("put explicit stdin out = %q", buf.String())
 	}
 	// Input file does not exist.
 	_, err = c.run("blob", "put", "missing.bin")
