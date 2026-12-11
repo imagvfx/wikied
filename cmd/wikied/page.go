@@ -23,8 +23,13 @@ const (
 	listUsage    = "usage: wikied list [-deleted] [-limit n] [-offset n]"
 )
 
-// runCreate creates a new page from stdin or a file after normalizing the slug.
+// runCreate creates a new page from a file, stdin, or $EDITOR after
+// normalizing the slug.
 func runCreate(args []string, stdin io.Reader, stdout io.Writer) error {
+	return runCreateWith(args, stdin, stdout, isTerminal)
+}
+
+func runCreateWith(args []string, stdin io.Reader, stdout io.Writer, checkTTY func(io.Reader) bool) error {
 	// Parse flags and arguments.
 	fs := flag.NewFlagSet("create", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -52,13 +57,25 @@ func runCreate(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// Open repository and read body.
+	// Open repository and reject existing active slugs before reading input.
 	r, err := openRepo()
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	body, err := readBody(flagFile, stdin)
+	existing, err := r.Get(slug)
+	if err == nil {
+		if existing.Slug == slug {
+			return wikied.ErrPageExists
+		}
+	}
+	if err != nil {
+		if !errors.Is(err, wikied.ErrPageNotFound) {
+			return err
+		}
+	}
+	// Read body from file, $EDITOR, or stdin.
+	body, err := readPageBody(flagFile, "", stdin, stdout, checkTTY)
 	if err != nil {
 		return err
 	}
@@ -69,6 +86,18 @@ func runCreate(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "created %s %s\n", rev.Slug, rev.RevHash)
 	return err
+}
+
+func readPageBody(filePath, initial string, stdin io.Reader, stdout io.Writer, checkTTY func(io.Reader) bool) (string, error) {
+	if filePath != "" {
+		return readBody(filePath, stdin)
+	}
+	if checkTTY != nil {
+		if checkTTY(stdin) {
+			return editInEditor(initial, stdin, stdout)
+		}
+	}
+	return readBody("", stdin)
 }
 
 func readBody(filePath string, stdin io.Reader) (string, error) {
@@ -166,14 +195,7 @@ func runEditWith(args []string, stdin io.Reader, stdout io.Writer, checkTTY func
 		return err
 	}
 	// Read updated body from file, $EDITOR, or stdin.
-	var body string
-	if flagFile != "" {
-		body, err = readBody(flagFile, stdin)
-	} else if checkTTY != nil && checkTTY(stdin) {
-		body, err = editInEditor(p.Body, stdin, stdout)
-	} else {
-		body, err = readBody("", stdin)
-	}
+	body, err := readPageBody(flagFile, p.Body, stdin, stdout, checkTTY)
 	if err != nil {
 		return err
 	}

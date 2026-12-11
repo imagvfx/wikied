@@ -97,6 +97,60 @@ func TestCreate(t *testing.T) {
 	if !errors.Is(err, wikied.ErrPageExists) {
 		t.Errorf("duplicate: got %v, want ErrPageExists", err)
 	}
+	// Create via $EDITOR on a TTY stdin.
+	alwaysTTY := func(io.Reader) bool { return true }
+	editorScript := filepath.Join(c.dir, "create-editor.sh")
+	err = os.WriteFile(editorScript, []byte("#!/bin/sh\nprintf '# From Editor\\n' > \"$1\"\n"), 0755)
+	if err != nil {
+		t.Fatalf("WriteFile editor: %v", err)
+	}
+	t.Setenv("EDITOR", editorScript)
+	var buf bytes.Buffer
+	err = runCreateWith([]string{"from_editor"}, strings.NewReader(""), &buf, alwaysTTY)
+	if err != nil {
+		t.Fatalf("create via EDITOR: %v", err)
+	}
+	p4, err := r.Get("from_editor")
+	if err != nil {
+		t.Fatalf("Get from_editor: %v", err)
+	}
+	if p4.Body != "# From Editor\n" {
+		t.Errorf("editor body = %q, want %q", p4.Body, "# From Editor\n")
+	}
+	wantOut = fmt.Sprintf("created %s %s\n", p4.Slug, p4.HeadRev)
+	if buf.String() != wantOut {
+		t.Errorf("editor out = %q, want %q", buf.String(), wantOut)
+	}
+	// Duplicate slug fails before launching $EDITOR.
+	t.Setenv("EDITOR", "")
+	err = runCreateWith([]string{"from_editor"}, strings.NewReader(""), &buf, alwaysTTY)
+	if !errors.Is(err, wikied.ErrPageExists) {
+		t.Errorf("duplicate on TTY: got %v, want ErrPageExists", err)
+	}
+	// $EDITOR is unset on a TTY stdin.
+	err = runCreateWith([]string{"unset_editor"}, strings.NewReader(""), &buf, alwaysTTY)
+	if err == nil || !strings.Contains(err.Error(), "EDITOR") {
+		t.Errorf("unset editor: got %v, want EDITOR error", err)
+	}
+	// $EDITOR fails with non-zero exit status.
+	t.Setenv("EDITOR", "false")
+	err = runCreateWith([]string{"fail_editor"}, strings.NewReader(""), &buf, alwaysTTY)
+	if err == nil {
+		t.Error("failing editor: got nil error")
+	}
+	// Explicit -file - reads stdin even on a TTY.
+	buf.Reset()
+	err = runCreateWith([]string{"-file", "-", "tty_stdin"}, strings.NewReader("piped\n"), &buf, alwaysTTY)
+	if err != nil {
+		t.Fatalf("create -file - on TTY: %v", err)
+	}
+	p5, err := r.Get("tty_stdin")
+	if err != nil {
+		t.Fatalf("Get tty_stdin: %v", err)
+	}
+	if p5.Body != "piped\n" {
+		t.Errorf("tty_stdin body = %q, want %q", p5.Body, "piped\n")
+	}
 	// Slug contains slash.
 	_, err = c.runWithInput("x", "create", "bad/slug")
 	if !errors.Is(err, wikied.ErrInvalidSlug) {
