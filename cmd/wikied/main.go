@@ -38,7 +38,7 @@ commands:
 func main() {
 	err := run(os.Args[1:], os.Stdin, os.Stdout)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "wikied: %v\n", err)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
