@@ -14,7 +14,9 @@ func TestHandler(t *testing.T) {
 		wantCode int
 		wantBody string
 	}{
-		{"GET", "/", http.StatusOK, "wikied is running"},
+		{"GET", "/", http.StatusOK, "<p>wikied is running</p>"},
+		{"GET", "/", http.StatusOK, `href="/@static/style.css"`},
+		{"GET", "/@static/style.css", http.StatusOK, "body {"},
 		{"POST", "/", http.StatusMethodNotAllowed, ""},
 		{"GET", "/@missing", http.StatusNotFound, ""},
 	}

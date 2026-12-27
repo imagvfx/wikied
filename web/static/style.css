@@ -1,0 +1,21 @@
+:root {
+	color-scheme: light dark;
+}
+
+body {
+	max-width: 48rem;
+	margin: 0 auto;
+	padding: 1rem;
+	font-family: system-ui, sans-serif;
+	line-height: 1.6;
+}
+
+header {
+	margin-bottom: 2rem;
+}
+
+header a {
+	color: inherit;
+	font-weight: bold;
+	text-decoration: none;
+}
