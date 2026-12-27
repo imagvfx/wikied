@@ -30,6 +30,7 @@ commands:
   log       show page history or recent changes
   show      inspect a revision header and body
   blob      manage binary blobs
+  serve     start the web server
   verify    check repository integrity
   rebuild   rebuild derived tables from revisions
   help      show this help message`
@@ -88,6 +89,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return runShow(rest[1:], stdout)
 	case "blob":
 		return runBlob(rest[1:], stdin, stdout)
+	case "serve":
+		return runServe(rest[1:], stdout)
 	case "verify":
 		return runVerify(rest[1:], stdout)
 	case "rebuild":
